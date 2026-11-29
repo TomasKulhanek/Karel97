@@ -1,0 +1,9 @@
+Karel 97
+Tom ¨ Kulh nek | 1997
+
+Karel 97 je v˜ukov˜ program pro za‡¡naj¡c¡ program tory, kter˜ vizu ln¡m zp–sobem u‡¡ nejz kladˆj¨¡ program torsk‚ dovednosti. Sv˜m proveden¡m je ur‡en tak‚ z rove¤ za‡¡naj¡c¡m u‘ivatel–m PC, nelze v nˆm prov dˆt nedovolen‚ nebo chybn‚ postupy, t¡m p©¡mo nav d¡ k spr vn‚ syntaxi. Karel je robot, kter˜ um¡ prov dˆt 4 z kladn¡ p©¡kazy (KROK, VLEVOVBOK, POLOZ, ZVEDNI) a rozhodovat se podle jednoduch˜ch podm¡nek (KDYZ, DOKUD JE NENI ZED ...) a opakovat posloupnost p©¡kaz– (OPAKUJ). Karel v re‘imu PRACE um¡ prov dˆt pouze zn m‚ p©¡kazy, ty potom n zornˆ vykon v . Karel se dok ‘e nau‡it nov˜ p©¡kaz v re‘imu UCENI, nov˜ p©¡kaz se u‡¡ pomoc¡ p©¡kaz– kter‚ zn , t¡m se z hloup‚ho robota m–‘e st t o nˆco chyt©ej¨¡, kter˜ si porad¡ v r–zn˜ch situac¡ch. Mˆsto ve kter‚m se pohybuje se zkl d  ze zna‡ek a zd¡, v re‘imu MESTO se mohou takov to mˆsta kreslit.
+Po spu¨tˆn¡ programu se ocitnete v z kladn¡m re‘imu PRACE. Dal¨¡ ovl d n¡ je jednoduch‚ a je popsan‚ v interaktivn¡m helpu, kl vesa F1. 
+Program vych z¡ ze z kladn¡ verze, kter  vznikla v roce 1996 na n¡‘ jsem se z ‡ sti pod¡lel. Zdrojov˜ k¢d ale nebyl tak©ka srozumiteln˜ a viznal se v nˆm jenom jeden ‡lovˆk (j  jsem to nebyl). Vnˆj¨¡ design jsem jinak skoro zachoval, nakreslen‚ ikonky jsem p©evzal p–vodn¡.
+
+Tento balik obsahuje taky ukazku mesta (soubor KAREL.MES) a ukazkovy slovnik (VZOR.KAR). Karel u prikazu PLN, SBIREJ a ROZTROUS projde cele mesto rekurzivne s patricnou akci.
+

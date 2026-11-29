@@ -1,0 +1,23 @@
+{
+  "encoder": "js/core.js encodeKar",
+  "consumer": "original KAREL.EXE in DOSBox",
+  "dictionary": "WEBTEST.KAR",
+  "command": "WEBTEST",
+  "source": "PRIKAZ WEBTEST\n  DOKUD JE ZNACKA\n    ZVEDNI\n  KONEC\n  OPAKUJ 2 KRAT\n    VLEVOVBOK\n  KONEC\nKONEC",
+  "observed_result": {
+    "robot_cell_zero_based": [
+      0,
+      11
+    ],
+    "direction": "west",
+    "marker_pixels_in_robot_cell": 0
+  },
+  "checks": [
+    "west arrow matches original bitmap pixel-for-pixel",
+    "no marker-color pixels remain in robot cell"
+  ],
+  "evidence": [
+    "web_export_loaded_in_dos.png",
+    "web_export_executed_in_dos.png"
+  ]
+}

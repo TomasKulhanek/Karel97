@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <title>Karel 97 — robot v prohlížeči</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="js/core.js"></script>
+  <script defer src="js/original-data.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <main id="stage" aria-label="Karel 97">
+    <div id="screen-wrap">
+      <div id="screen" tabindex="0" aria-label="Pracovní plocha Karla. F1 pomoc, F2 práce, F3 učení, F4 město.">
+        <canvas id="canvas" width="640" height="480" aria-label="Město robota, ovládací tlačítka a slovník příkazů"></canvas>
+        <div id="controls"></div>
+        <input id="command-input" aria-label="Příkaz pro Karla" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="80">
+      </div>
+    </div>
+  </main>
+  <button id="info-button" type="button" aria-controls="info-panel" aria-expanded="false" aria-label="Technické informace a nástroje">i</button>
+  <aside id="info-panel" hidden aria-label="Technické informace o Karel 97">
+    <h2>KAREL 97 · TECHNICKÉ INFORMACE</h2>
+    <p>Statická rekonstrukce původního programu Karel 97 pro MS-DOS (Tomáš Kulhánek, 1997).
+       Grafika pochází přímo z <code>KAREL.EXE</code>; chování je nově naprogramované.
+       Běží bez instalace, serveru a připojení — stačí otevřít <code>index.html</code>.</p>
+    <p>Další materiály: <a href="README.md">popis projektu</a> ·
+      <a href="REVERSE_ENGINEERING.md">reverzní inženýrství</a> ·
+      <a href="assets/index.html">galerie bitmap</a></p>
+    <p class="tools">
+      <button id="sample-button">Načíst původní ukázku</button>
+      <button id="reset-button">Nová práce</button>
+      <button id="archive-export" hidden>Stáhnout archiv</button>
+    </p>
+    <p class="tools"><label class="speed">Rychlost <input id="speed" type="range" min="30" max="600" value="300" aria-label="Rychlost animace"></label></p>
+    <p>Klávesy: <kbd>F1</kbd>–<kbd>F4</kbd> režimy · <kbd>F6</kbd> uložit ·
+      <kbd>F7</kbd> načíst (Ctrl připojí) · <kbd>F8</kbd> turbo · <kbd>F9</kbd> zvuk ·
+      <kbd>mezerník</kbd> spustit a pauza · <kbd>Esc</kbd> přerušit ·
+      <kbd>Shift</kbd> zrychluje běh.</p>
+    <p>Soubory: <code>.MES</code> města, <code>.KAR</code> slovníky, <code>.TXT</code> písemný zápis.
+      Práce se automaticky ukládá v tomto prohlížeči.</p>
+  </aside>
+  <p id="accessible-status" class="sr-only" role="status" aria-live="polite">Načítám původní grafiku…</p>
+  <input id="file-input" type="file" accept=".kar,.mes,.txt,.json" hidden>
+  <dialog id="editor-dialog" aria-labelledby="editor-title">
+    <form id="editor-form">
+      <div class="dialog-heading"><h2 id="editor-title">Editor příkazů</h2><button type="button" data-close="editor-dialog" aria-label="Zavřít">×</button></div>
+      <p>PRIKAZ JMENO ZNAMENA … KONEC. Příkazy lze vnořovat i volat rekurzivně. Komentáře začínají #.</p>
+      <textarea id="source-editor" spellcheck="false" aria-label="Zdrojový text příkazů" rows="18"></textarea>
+      <p id="editor-error" class="form-error" role="alert"></p>
+      <div class="dialog-actions"><button type="button" id="export-source">Stáhnout text</button><button type="button" data-close="editor-dialog">Zrušit</button><button type="submit" class="primary">Použít příkazy</button></div>
+    </form>
+  </dialog>
+  <dialog id="save-dialog" aria-labelledby="save-title">
+    <form id="save-form"><h2 id="save-title">Uložit slovník</h2><label>Název souboru <input id="save-name" required maxlength="80" value="MOJE.KAR"></label>
+      <p id="save-description">Soubor lze otevřít i v původním DOS programu.</p>
+      <div class="dialog-actions"><button type="button" data-close="save-dialog">Zrušit</button><button class="primary" type="submit">Stáhnout soubor</button></div>
+    </form>
+  </dialog>
+  <dialog id="exit-dialog" aria-labelledby="exit-title"><h2 id="exit-title">Karel má hotovo.</h2><p>Práce je uložená v tomto prohlížeči. Můžeš zavřít tuto stránku nebo pokračovat.</p><button class="primary" data-close="exit-dialog">Pokračovat</button></dialog>
+</body>
+</html>

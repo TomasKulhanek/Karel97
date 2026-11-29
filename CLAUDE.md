@@ -1,0 +1,59 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+A static browser reconstruction of the 1997 MS-DOS teaching program Karel 97 (`KAREL.EXE`), plus tooling that recovered its bitmap assets and file formats. It is a functional reimplementation, not an emulation or decompilation. The UI keeps the original Czech labels and a 640×480 logical canvas.
+
+The app must keep running by opening `index.html` directly from disk (`file://`). Do not add a build step, npm dependencies, ES modules, `fetch()` of local files, or network access. This is why original example bytes and glyphs are inlined into the generated `js/original-data.js`, and why images load via `new Image()`.
+
+## Commands
+
+```sh
+npm test                                   # node --test tests/core.test.js (no deps)
+node --test --test-name-pattern="SBIREJ" tests/core.test.js   # run a single test
+python3 tests/browser.py                   # Playwright E2E against file://index.html; needs `pip install playwright`
+CHROME_PATH=/path/to/chrome python3 tests/browser.py          # default is /usr/bin/google-chrome
+npm run serve                              # optional: python3 -m http.server 8000
+
+node scripts/kar.js decode VZOR.KAR [out.txt]   # .KAR bytecode -> readable source
+node scripts/kar.js encode in.txt OUT.KAR       # source -> DOS-compatible .KAR
+```
+
+`tests/browser.py` writes screenshots and `browser-verification.json` into `artifacts/`.
+`examples/VZOR.txt` holds all nine recovered example definitions — sample input for `encode`.
+
+Regenerating assets requires Pillow. Run the scripts in this order:
+
+```sh
+python3 scripts/extract_assets.py                     # decode KAREL.EXE image bank -> assets/{raw,icons,bmp,sprites}, manifest.json
+python3 scripts/extract_canvas.py assets/screenshots  # pixel-match buttons in DOSBox captures -> assets/canvas, canvas-manifest.json
+python3 scripts/prepare_web_data.py                   # regenerate js/original-data.js (never hand-edit it)
+```
+
+## Architecture
+
+There are three browser scripts, loaded with `defer` in `index.html`, in this order:
+
+- `js/core.js` contains the pure model and has no browser APIs. It is a UMD-style IIFE: it exports via `module.exports` under Node (tests, `scripts/kar.js`) and via `window.KarelCore` in the browser. It holds the world model (10×12 cells, `index = x*12 + y` column-major, `255` = wall, 0–9 markers), the source parser and formatter, the MES/KAR codecs, and the interpreter.
+- `js/original-data.js` is generated. It sets `window.KarelOriginal` with BGI letter glyphs read from `KAREL.EXE`, fallback digit and punctuation glyphs, the `KAREL.MES`/`VZOR.KAR` bytes, and image names from `assets/manifest.json`.
+- `js/app.js` holds all UI. It does canvas rendering with original bitmaps from `assets/icons/` and `assets/sprites/`, plus accessible DOM button overlays (`.screen-control`, `[data-id]`, `#accessible-status`). It also handles the four modes (POMOC/F1, PRÁCE/F2, UČENÍ/F3, MĚSTO/F4), the guided teaching flow, file import/export, and `localStorage` persistence under key `karel97.web.v1`.
+
+### Interpreter design
+
+`C.execute(world, commands, name, input)` is a **generator** with an explicit stack. It does not use JS recursion, so recursive user commands are bounded and cannot overflow the call stack. It yields `{type: 'primitive'|'control', name}` on every primitive and on every control operation (WHILE/REPEAT/IF/call). This lets `app.js` step, animate, pause, and cancel even empty infinite loops. Keep this property when changing control flow. Tests drive the generator manually and inject `random` for NAHODA determinism.
+
+Commands are an array of `{name, body}` ASTs. Nodes are `call`, `repeat` (count 1–255), `if` (`condition`, `negated`, `body`, `elseBody`), and `while`. Names are normalized via `C.normalize`, which strips diacritics and uppercases. `C.RESERVED` lists keywords that cannot be command names. Recursion is bounded at 1,280 frames — tests match `/1280/`.
+
+### Fidelity constraints
+
+`REVERSE_ENGINEERING.md` is the authoritative spec for the binary layout, opcodes, condition codes, world rules, and known compatibility boundaries. Read it before changing codecs or semantics. Key points:
+
+- **MES** is exactly 120 bytes, column-major, city only (no robot pose). It must round-trip byte-for-byte.
+- **KAR** records are `name\0` followed by 2-byte instructions, ending in a single `0` at an opcode position. The operand byte may be `0`, so never split on zero bytes. User calls are opcode `13 + record index`, recomputed from record order on export. NENI adds `0x50` to the condition code.
+- Starting pose is `(0,11)` facing east. Directions are 0=E, 1=N, 2=W, 3=S, and VLEVOVBOK increments the direction. Boundaries act as walls.
+- Dictionary limits: at most **243 commands**, and encoded KAR must fit in 16 KiB (`encodeKar`/`decodeKar` fail past 16385 bytes).
+- Files exported from the web app must stay loadable by the original DOS executable. `analysis/` holds the evidence that this was verified in DOSBox.
+
+Error and status messages shown to users are in Czech, for example `KarelError('Neplatné město.')`. Tests match some of them by regex.

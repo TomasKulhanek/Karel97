@@ -1,0 +1,143 @@
+# Karel 97 — graphics recovery and static web reconstruction
+
+**Open [`index.html`](index.html) in a modern browser.** It runs directly from disk,
+without a build, server, npm dependencies, account, or network connection.
+The interface keeps the original Czech labels and 640×480 logical canvas.
+The screen scales to fit the window while preserving its 4:3 aspect ratio, keeps a
+24 px margin from the window borders outside fullscreen, and the
+first click or key press enters fullscreen (like F11) and sends every further key
+to Karel. Every alphanumeric or symbol keystroke lands in the command input,
+wherever the focus is, and focus returns to the input after each executed or
+interrupted command; the city editor keeps its own digit and letter keys. The small **(i)** icon in the bottom-right corner shows technical
+information and web-only tools — loading the original sample, a new work, the
+archive download and the animation speed — and any click or key press hides it
+again and returns focus to the app.
+
+For HTTP hosting, upload this directory to any static host, or run:
+
+```sh
+python3 -m http.server 8000
+```
+
+Then open `http://localhost:8000`.
+
+## Recovered graphics
+
+- [Bitmap gallery](assets/index.html): all **45 embedded images**, plus **52 canvas crops**.
+- [Contact sheet](assets/contact_sheet.png): overview of the embedded image bank.
+- `assets/icons/`: native-size indexed PNGs, including button labels.
+- `assets/bmp/`: Windows BMP versions of the embedded images and canvas crops.
+- `assets/raw/`: unchanged original BGI image blocks.
+- `assets/sprites/`: transparent robot, direction, city-cursor, and mouse-pointer sprites.
+- `assets/canvas/`: all **31 complete button widgets**, panels, tabs, logo,
+  scroll controls, an example flowchart, and representative disabled/selected states.
+- `assets/screenshots/`: **17 native DOSBox captures**, each 640×480.
+- `assets/manifest.json`: dimensions, executable offsets, palette, and source hashes.
+- `assets/canvas-manifest.json`: screenshot crop coordinates and verification counts.
+
+Every one of the 31 embedded button images was matched **pixel-for-pixel** to an
+enabled button in a native DOSBox screenshot before its surrounding frame was cropped.
+The original executable and supplied example files are retained in the project root.
+
+## Web functionality
+
+| Mode | Implemented functionality |
+| --- | --- |
+| **PRÁCE / F2** | Move, turn left, put/pick markers, execute dictionary commands, turbo, sound, pause/step/resume, interrupt |
+| **UČENÍ / F3** | Guided command construction, undo, recursive calls, nested IF/WHILE/REPEAT, text editing, dependency-aware deletion, structural flowcharts, archive export |
+| **MĚSTO / F4** | 10×12 city, walls, 0–9 markers per cell, pointer/drag and keyboard editing, cursor positioning, clear/load/save |
+| **POMOC / F1** | Help pages, navigated with PgUp/PgDown or the mouse wheel |
+
+Open the **(i)** corner icon and click **Načíst původní ukázku** to load the
+supplied `KAREL.MES` and `VZOR.KAR`.
+Then click **SBIREJ** in the dictionary: the original recursive program clears the
+maze's markers and returns Karel to his starting position and orientation.
+**PLN** fills the same maze with nine markers per accessible cell.
+
+### Teaching a command
+
+1. Press **F3**, type a new name, and press Enter.
+2. Add commands using the original bitmap buttons or the input line.
+3. **OPAKUJ** asks for 1–255 repetitions; **KDYŽ / DOKUD** ask for JE/NENÍ and a condition.
+4. **KONEC** closes a block. In an IF block, the first KONEC begins JINAK, and the next closes the IF.
+5. At the outer level, **KONEC** saves the definition. **CHYBA** undoes the last insertion.
+
+The **Editor příkazů** button also accepts complete source, for example:
+
+```text
+PRIKAZ KE_ZDI ZNAMENA
+  DOKUD NENI ZED
+    KROK
+  KONEC
+KONEC
+```
+
+Commands may call themselves or other dictionary entries. Empty infinite loops
+remain interruptible because the interpreter yields on control operations as well
+as robot movements. A 1,280-frame bound protects recursive execution.
+
+### Files and persistence
+
+- **ULOŽ / F6:** downloads a DOS-compatible `.MES` city or `.KAR` dictionary.
+- **NAČTI / F7:** imports an original file. Ctrl+NAČTI or `PRIPOJ` merges a dictionary.
+- The file picker also accepts UTF-8 source `.txt` files and command-array JSON.
+- The editor can export readable source. ARCHIV records accepted definition changes;
+  **Stáhnout archiv** downloads that history as `ARCHIV.TXT`.
+- Work is automatically saved in browser local storage where available.
+- **Nová práce** (in the **(i)** panel) resets the world and dictionary. Download any work you want to keep first.
+
+## Code and analysis
+
+| File | Purpose |
+| --- | --- |
+| `js/core.js` | Pure world model, parser, formatter, interpreter, MES/KAR codecs |
+| `js/app.js` | Canvas rendering, accessible button overlays, teaching UI, browser integration |
+| `js/original-data.js` | Generated local copies of original example bytes and glyph data |
+| `scripts/extract_assets.py` | Lossless executable bitmap-bank decoder |
+| `scripts/extract_canvas.py` | Verified screenshot matching and canvas cropping |
+| `scripts/prepare_web_data.py` | Packages example bytes and original letter glyphs for offline use |
+| `scripts/kar.js` | Command-line bytecode/source converter |
+| [REVERSE_ENGINEERING.md](REVERSE_ENGINEERING.md) | Binary layout, routine addresses, behavior, and fidelity boundaries |
+
+Decode the supplied dictionary into readable source:
+
+```sh
+node scripts/kar.js decode VZOR.KAR
+node scripts/kar.js encode my-commands.txt MY.KAR
+```
+
+[`examples/VZOR.txt`](examples/VZOR.txt) contains all nine recovered example definitions.
+
+## Verification
+
+```sh
+npm test                       # 12 model, language, recursion, and format checks
+python3 -m pip install playwright
+python3 tests/browser.py        # Chrome end-to-end checks, opening file:// directly
+```
+
+The browser check uses `/usr/bin/google-chrome`; override it with `CHROME_PATH`.
+It verifies graphical loading, movement, city editing, genuine DOS file imports,
+recursive example execution, guided teaching, undo, editing, flowcharts, stepping,
+downloads, reload persistence, infinite-loop cancellation, and a mobile viewport.
+Screenshots and results are in [`artifacts/`](artifacts/).
+
+A newly encoded dictionary containing **WEBTEST** was also loaded and executed
+inside the original DOS executable: its WHILE loop removed nine markers and its
+REPEAT loop turned the robot twice. Evidence is in `analysis/`.
+
+### Regenerating graphics
+
+Requires Python and Pillow. Native DOSBox screenshots are already included:
+
+```sh
+python3 -m pip install Pillow
+python3 scripts/extract_assets.py
+python3 scripts/extract_canvas.py assets/screenshots
+python3 scripts/prepare_web_data.py
+```
+
+The web application is a **functional reconstruction**, not execution of the DOS
+binary and not recovered Pascal source. Bitmap contents are exact; browser text,
+some drawn widgets, sound, timing, and flowchart layout are reconstructed. See the
+analysis notes for the explicit compatibility boundaries.

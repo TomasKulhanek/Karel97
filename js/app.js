@@ -1,0 +1,629 @@
+/* Static browser reconstruction. Original artwork is in assets/icons. */
+(async function () {
+  'use strict';
+  const C = window.KarelCore, O = window.KarelOriginal;
+  const $ = id => document.getElementById(id);
+  const canvas = $('canvas'), ctx = canvas.getContext('2d'), screen = $('screen'), input = $('command-input');
+  const infoButton = $('info-button'), infoPanel = $('info-panel');
+  const COLORS = ['#000000', '#0000ad', '#00aa00', '#00aaad', '#de1410', '#ad00ad', '#ad5500', '#d6cbb5', '#525552', '#5255ff', '#52ff52', '#52ffff', '#ff5552', '#ff55ff', '#ffff52', '#ffffff'];
+  const MODE_NAMES = { work: 'PRÁCE', learn: 'UČENÍ', city: 'MĚSTO', help: 'POMOC' };
+  const STORAGE = 'karel97.web.v1';
+  const images = {}, buttons = [];
+  let world = C.createWorld(), commands = [], mode = 'work', previousMode = 'work';
+  let selected = '', scroll = 0, cityTool = 'wall_tool', cursor = { x: 0, y: 11 };
+  let message = 'Zadej známý příkaz', messageError = false, turbo = false, sound = false, archive = false;
+  let draft = null, dictionaryAction = '', view = 'source', helpPage = 0, viewScroll = 0;
+  let execution = null, playing = false, runToken = 0, pressed = '', pointerCell = '', drawing = false;
+  let saveTimer, saveKind = 'kar', appendImport = false, audio;
+  const archiveEntries = [], keys = { control: false, shift: false };
+
+  function status(text, error = false) {
+    message = text; messageError = error;
+    $('accessible-status').textContent = text;
+    render();
+  }
+  function persist() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      try { localStorage.setItem(STORAGE, JSON.stringify({ version: 1, world, commands, turbo, sound, archive, selected, archiveEntries })); }
+      catch { $('accessible-status').textContent = 'Automatické uložení není dostupné. Použij ULOŽ pro stažení souboru.'; }
+    }, 150);
+  }
+  function restore() {
+    try {
+      const data = JSON.parse(localStorage.getItem(STORAGE));
+      if (data?.version === 1) {
+        C.validateWorld(data.world); C.validateCommands(data.commands);
+        world = data.world; commands = data.commands; turbo = Boolean(data.turbo);
+        sound = Boolean(data.sound); archive = Boolean(data.archive); selected = data.selected || '';
+        if (Array.isArray(data.archiveEntries)) archiveEntries.push(...data.archiveEntries.filter(entry => typeof entry === 'string'));
+        cursor = { x: world.x, y: world.y };
+      }
+    } catch { /* A fresh world remains available if storage is absent or invalid. */ }
+  }
+  function guarded(action) { try { action(); } catch (error) { status(error.message, true); } }
+  async function loadImages() {
+    const entries = O.images.map(name => [name, `assets/icons/${name}.png`]);
+    entries.push(['robot_body_keyed', 'assets/sprites/robot_body.png'], ['city_cursor_keyed', 'assets/sprites/city_cursor.png'], ['title_logo', 'assets/canvas/title_logo.png']);
+    await Promise.all(entries.map(([name, path]) => new Promise((resolve, reject) => {
+      const image = new Image(); image.onload = () => { images[name] = image; resolve(); };
+      image.onerror = () => reject(new Error(`Chybí bitmapa ${name}.`)); image.src = path;
+    })));
+  }
+  function fill(x, y, w, h, color) { ctx.fillStyle = COLORS[color] || color; ctx.fillRect(x, y, w, h); }
+  function line(x1, y1, x2, y2, color) {
+    ctx.strokeStyle = COLORS[color] || color; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x1 + .5, y1 + .5); ctx.lineTo(x2 + .5, y2 + .5); ctx.stroke();
+  }
+  function box(x, y, w, h, color) { line(x, y, x + w - 1, y, color); line(x, y, x, y + h - 1, color); line(x + w - 1, y, x + w - 1, y + h - 1, color); line(x, y + h - 1, x + w - 1, y + h - 1, color); }
+  function frame(x, y, w, h, sunken = false) {
+    fill(x, y, w, h, 7); const light = sunken ? 8 : 15, dark = sunken ? 15 : 8;
+    line(x + 1, y + 1, x + w - 2, y + 1, light); line(x + 1, y + 1, x + 1, y + h - 2, light);
+    line(x + 2, y + 2, x + w - 3, y + 2, light); line(x + 2, y + 2, x + 2, y + h - 3, light);
+    line(x + w - 2, y + 2, x + w - 2, y + h - 2, dark); line(x + 2, y + h - 2, x + w - 2, y + h - 2, dark);
+  }
+  function panel(x, y, w, h, background) {
+    fill(x, y, w, h, 7); box(x, y, w, h, 15); box(x + 1, y + 1, w - 2, h - 2, 8);
+    line(x + 2, y + h - 2, x + w - 2, y + h - 2, 15); line(x + w - 2, y + 2, x + w - 2, y + h - 2, 15);
+    fill(x + 4, y + 4, w - 8, h - 8, background);
+  }
+  function text(value, x, y, color = 0, scale = 1) {
+    value = String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    ctx.fillStyle = COLORS[color] || color;
+    for (const character of value) {
+      const rows = O.glyphs[character.charCodeAt(0)] || O.glyphs[63];
+      rows.forEach((row, dy) => {
+        for (let dx = 0; dx < 8; dx++) if (row & (128 >> dx)) ctx.fillRect(x + dx * scale, y + dy * scale, scale, scale);
+      });
+      x += 8 * scale;
+    }
+  }
+  function wrap(value, columns) {
+    const lines = [];
+    for (const paragraph of String(value).split('\n')) {
+      let current = '';
+      for (let word of paragraph.split(/\s+/)) {
+        if (current.length + word.length + (current ? 1 : 0) > columns) { if (current) lines.push(current); current = ''; }
+        while (word.length > columns) { lines.push(word.slice(0, columns)); word = word.slice(columns); }
+        current += (current ? ' ' : '') + word;
+      }
+      lines.push(current);
+    }
+    return lines;
+  }
+  function image(name, x, y) { ctx.drawImage(images[name], x, y); }
+  function transparentImage(name, x, y) {
+    ctx.drawImage(images[name + '_keyed'], x, y);
+  }
+  function button(id, label, icon, x, y, action, options = {}) {
+    const w = options.width || (icon ? images[icon].width + 5 : 45), h = options.height || (icon ? images[icon].height + 5 : 45);
+    const down = pressed === id || options.active;
+    if (!options.invisible) {
+      frame(x, y, w, h, down);
+      if (icon) image(icon, x + 3, y + 3);
+      if (options.disabled) {
+        ctx.save(); ctx.beginPath(); ctx.rect(x + 3, y + 3, w - 5, h - 5); ctx.clip();
+        for (let n = -h; n < w + h; n += 8) { line(x + n, y, x + n + h, y + h, 15); line(x + n, y + h, x + n + h, y, 15); }
+        ctx.restore();
+      }
+    }
+    buttons.push({ id, label, icon, x, y, w, h, action, disabled: Boolean(options.disabled), active: Boolean(options.active), toggle: Boolean(options.toggle) });
+  }
+  function drawCity() {
+    panel(10, 10, 309, 417, 0);
+    for (let x = 0; x <= 10; x++) line(14 + x * 30, 14, 14 + x * 30, 422, 8);
+    for (let y = 0; y <= 12; y++) line(14, 14 + y * 34, 314, 14 + y * 34, 8);
+    for (let x = 0; x < 10; x++) for (let y = 0; y < 12; y++) {
+      const value = world.cells[C.index(x, y)], left = 15 + x * 30, top = 15 + y * 34;
+      if (value === C.WALL) image('wall_tile', left, top);
+      else for (let n = 1; n <= value; n++) fill(left + 1, top + 31 - 3 * n, 27, 2, 12);
+    }
+    if (mode === 'city') transparentImage('city_cursor', 22 + cursor.x * 30, 23 + cursor.y * 34);
+    else {
+      const x = 15 + world.x * 30, y = 15 + world.y * 34;
+      transparentImage('robot_body', x, y);
+      image(['direction_east', 'direction_north', 'direction_west', 'direction_south'][world.direction], x + 9, y + 14);
+    }
+  }
+  function drawTabs() {
+    ['help', 'work', 'learn', 'city'].forEach((name, n) => {
+      const x = 10 + n * 55, y = 426;
+      ctx.fillStyle = COLORS[7]; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 64, y); ctx.lineTo(x + 54, y + 35); ctx.lineTo(x + 9, y + 35); ctx.closePath(); ctx.fill();
+      line(x, y, x + 64, y, 15); line(x, y, x + 9, y + 35, 15);
+      line(x + 64, y, x + 54, y + 35, mode === name ? 0 : 8); line(x + 9, y + 35, x + 54, y + 35, mode === name ? 0 : 8);
+      image(`tab_${name}`, x + 14, y + 3);
+      button('mode-' + name, MODE_NAMES[name] + ` (F${n + 1})`, null, x + 5, y, () => switchMode(name), { invisible: true, width: 55, height: 36, active: mode === name, disabled: Boolean(draft) });
+    });
+  }
+  function drawDictionary() {
+    panel(506, 10, 124, 452, 0);
+    const list = [...new Set([...commands.map(command => command.name), ...(draft ? [draft.name] : [])])].sort();
+    scroll = Math.max(0, Math.min(scroll, Math.max(0, list.length - 28)));
+    list.slice(scroll, scroll + 28).forEach((name, n) => {
+      const y = 34 + n * 14;
+      fill(510, y, 117, 14, 7); text(name.slice(0, 13), 510, y + 3, 8);
+      if (selected === name) { ctx.fillStyle = COLORS[15]; ctx.beginPath(); ctx.moveTo(626, y + 2); ctx.lineTo(618, y + 7); ctx.lineTo(626, y + 12); ctx.fill(); }
+      button('command-' + name, name, null, 510, y, () => selectCommand(name), { invisible: true, width: 117, height: 14, disabled: Boolean(execution || draft?.pending) });
+    });
+    button('scroll-up', 'Slovník nahoru', null, 508, 12, () => { scroll = Math.max(0, scroll - 10); render(); }, { width: 120, height: 21 });
+    text('^', 563, 18, 15);
+    button('scroll-down', 'Slovník dolů', null, 508, 439, () => { scroll += 10; render(); }, { width: 120, height: 21 });
+    text('v', 563, 445, 15);
+  }
+  function draftState() {
+    const body = [], stack = [{ body, node: null, branch: 'body' }], lines = [];
+    for (const action of draft?.actions || []) {
+      let frame = stack[stack.length - 1]; const pad = '  '.repeat(stack.length - 1);
+      if (action.type === 'call') { frame.body.push({ ...action }); lines.push(pad + action.name); }
+      else if (action.type === 'open') {
+        const node = { ...action.node, body: [] };
+        if (node.type !== 'repeat') node.elseBody = [];
+        frame.body.push(node);
+        lines.push(pad + (node.type === 'repeat' ? `OPAKUJ ${node.count} KRAT` : `${node.type === 'if' ? 'KDYZ' : 'DOKUD'} ${node.negated ? 'NENI' : 'JE'} ${node.condition}`));
+        stack.push({ body: node.body, node, branch: 'body' });
+      } else if (frame.node?.type === 'if' && frame.branch === 'body') {
+        lines.push('  '.repeat(stack.length - 2) + 'KONEC JINAK'); frame.branch = 'else'; frame.body = frame.node.elseBody;
+      } else { stack.pop(); lines.push('  '.repeat(Math.max(0, stack.length - 1)) + 'KONEC'); }
+    }
+    return { body, stack, lines };
+  }
+  function drawSource() {
+    panel(10, 10, 309, 417, 15);
+    let lines = [];
+    if (draft) lines = [`PRIKAZ ${draft.name} ZNAMENA`, ...draftState().lines];
+    else if (selected) { const command = commands.find(c => c.name === selected); if (command) lines = C.formatCommand(command).split('\n'); }
+    if (!lines.length) return;
+    ctx.save(); ctx.beginPath(); ctx.rect(14, 14, 301, 409); ctx.clip();
+    const start = draft ? Math.max(0, lines.length - 48) : Math.min(viewScroll, Math.max(0, lines.length - 48));
+    const shown = lines.slice(start, start + 48); let y = 422 - shown.length * 8;
+    shown.forEach(value => { const trimmed = value.trim(); text(value, 14, y, C.PRIMITIVES.includes(trimmed) ? 4 : /^(KDYZ|DOKUD|OPAKUJ|KONEC JINAK)/.test(trimmed) ? 1 : 0); y += 8; });
+    ctx.restore();
+  }
+  function drawFlowchart() {
+    panel(10, 10, 309, 417, 15);
+    const command = commands.find(c => c.name === selected); if (!command) return;
+    ctx.save(); ctx.beginPath(); ctx.rect(14, 14, 301, 409); ctx.clip();
+    const rowHeight = 18;
+    function height(body) { return body.reduce((total, node) => total + (node.type === 'call' ? rowHeight : rowHeight + Math.max(rowHeight, height(node.body), height(node.elseBody || []))), 0); }
+    function draw(body, x, y, width) {
+      body.forEach(node => {
+        const h = node.type === 'call' ? rowHeight : rowHeight + Math.max(rowHeight, height(node.body), height(node.elseBody || []));
+        box(x, y, width, h, node.type === 'call' ? 0 : 1);
+        if (node.type === 'call') text(node.name.slice(0, Math.max(1, Math.floor((width - 8) / 8))), x + 4, y + 5, 4);
+        else {
+          fill(x + 1, y + 1, width - 2, rowHeight - 2, node.type === 'if' ? '#d9ffff' : '#d9efcc');
+          const label = node.type === 'repeat' ? `OPAKUJ ${node.count}` : `${node.type === 'if' ? 'KDYZ' : 'DOKUD'} ${node.negated ? 'NENI' : 'JE'} ${node.condition}`;
+          text(label.slice(0, Math.max(1, Math.floor((width - 6) / 8))), x + 3, y + 5, 1);
+          if (node.type === 'if') {
+            const half = Math.floor(width / 2); draw(node.body, x + 2, y + rowHeight, half - 2); draw(node.elseBody || [], x + half, y + rowHeight, width - half - 2); line(x + half, y + rowHeight, x + half, y + h - 1, 1);
+          } else draw(node.body, x + 7, y + rowHeight, width - 9);
+        }
+        y += h;
+      });
+    }
+    const total = height(command.body); viewScroll = Math.max(0, Math.min(viewScroll, Math.max(0, total - 360)));
+    const y = 20 - viewScroll; box(18, y, 292, 20, 0); text(command.name, 22, y + 6); draw(command.body, 18, y + 20, 292);
+    ctx.restore();
+  }
+  const HELP = [
+    ['Karel je v rezimu Prace:', 'KROK     krok ve smeru sipky\nVLEVOVBOK otoceni vlevo\nPOLOZ    polozi jednu znacku\nZVEDNI   zvedne jednu znacku\n\nULOZ     stahne slovnik KAR\nNACTI    otevre slovnik KAR\nPRIPOJ   pripoji dalsi slovnik\nTURBO F8 vyssi rychlost\nZVUK  F9 zapne/vypne zvuk\n\nPrikazy lze zadavat mysi nebo\nnapsanim a stiskem Enter.\nZkratka KR. znamena KROK.\n\nShift zrychluje vykonavani.\nEsc prerusi bezici prikaz.\nSlovnik vpravo je abecedni.'],
+    ['Karel je v rezimu Uceni:', 'Napis nove jmeno prikazu.\nSkladej jej tlacitky nebo\npomoci prikazoveho radku.\n\nOPRAV     textovy editor\nKOPENOGRAM graficky zapis\nCHYBA     smazani prikazu\nARCHIV    zaznam zmen\n\nOPAKUJ 1 az 255 KRAT\nKDYZ JE/NENI podminka\nDOKUD JE/NENI podminka\n\nKONEC uzavira blok. U KDYZ\nprvni KONEC zacne JINAK.\nDruhy ukonci celou podminku.\nPosledni KONEC ulozi prikaz.\nCHYBA vraci posledni vlozeni.\n\nPrikaz muze volat sam sebe.'],
+    ['Karel je v rezimu Mesto:', 'Mesto ma 10 x 12 policek.\nNa policku je zed nebo\n0 az 9 znacek.\n\nVyber nastroj a kresli mysi.\nPrave tlacitko maze.\n\nSipky    posun kurzoru\nZ        zed\nX        smazat\nP        poloz znacku\nU        zvedni znacku\n0 az 9   nastav pocet\nN        nove prazdne mesto\n\nULOZ / F6 stahne mesto MES.\nNACTI / F7 nacte mesto MES.\n\nPo prepnuti do Prace stoji\nKarel na pozici kurzoru.'],
+    ['Podminky:', 'ZED      zed pred Karlem\nZNACKA   alespon jedna znacka\nPLNO     devet znacek\nSEVER    smer nahoru\nVYCHOD   smer doprava\nZAPAD    smer doleva\nJIH      smer dolu\nNAHODA   nahodne ano/ne (1:1)\nSTISKNUTO drzis klavesu Ctrl\n\nJE podminku testuje primo.\nNENI podminku obraci.\n\nDOKUD podminku testuje pred\nkazdym opakovanim.\n\nDo zdi ani ven z mesta\nKarel vstoupit nemuze.'],
+    ['Karel 97 v prohlizeci:', 'HTML + JavaScript + CSS.\nBez instalace a bez serveru.\n\n45 bitmap pochazi primo\nz puvodniho KAREL.EXE.\n\nPodporovane soubory:\nMES - puvodni mesta\nKAR - puvodni slovniky\nTXT - textovy zapis prikazu\n\nPrace se uklada automaticky\nv tomto prohlizeci.\nULOZ vytvori prenosny soubor.\n\nPuvodni program:\nTomas Kulhanek, 1997\n\nStranky pomoci: PgUp/PgDown.'],
+  ];
+  function drawHelp() {
+    panel(10, 10, 309, 417, 7);
+    image('title_logo', 28, 19);
+    const [title, description] = HELP[helpPage]; text(title, 19, 109); line(19, 125, 307, 125, 0);
+    let y = 134; for (const row of wrap(description, 36)) { if (y > 413) break; text(row, 19, y); y += 12; }
+  }
+  function drawButtons() {
+    const baseMode = mode === 'help' ? previousMode : mode;
+    const busy = Boolean(execution), pending = Boolean(draft?.pending);
+    const main = (id, label, icon, x, y, action, extra = {}) => button(id, label, icon, x, y, action, { disabled: busy, ...extra });
+    if (draft) {
+      [['KROK', 'step'], ['VLEVOVBOK', 'turn_left'], ['POLOZ', 'put'], ['ZVEDNI', 'pick'], ['CHYBA', 'undo_command'], ['KONEC', 'end_command']].forEach(([name, icon], n) =>
+        main(name, name, icon, 358, 10 + n * 55, () => acceptDraft(name), { disabled: pending && name !== 'CHYBA' }));
+      [['OPAKUJ', 'repeat'], ['DOKUD', 'while'], ['KDYZ', 'if']].forEach(([name, icon], n) =>
+        main(name, name, icon, 420, 10 + n * 42, () => acceptDraft(name), { disabled: pending }));
+      const options = [
+        ['JE','is',410,136], ['NENI','is_not',448,136], ['ZED','condition_wall',428,166],
+        ['ZNACKA','condition_marker',410,196], ['PLNO','condition_full',448,196], ['SEVER','condition_north',428,226],
+        ['ZAPAD','condition_west',410,251], ['VYCHOD','condition_east',445,251], ['JIH','condition_south',428,276],
+        ['NAHODA','condition_random',410,306], ['STISKNUTO','condition_key',448,306],
+      ];
+      options.forEach(([name, icon, x, y]) => main(name, name, icon, x, y, () => acceptDraft(name), {
+        disabled: !draft.pending || (['JE', 'NENI'].includes(name) ? draft.pending.kind === 'repeat' : draft.pending.stage !== 'condition'),
+        active: ['JE', 'NENI'].includes(name) && draft.pending?.stage === 'condition' && (name === 'NENI') === draft.pending.negated,
+      }));
+    } else if (baseMode === 'work') {
+      [['KROK','step'], ['VLEVOVBOK','turn_left'], ['POLOZ','put'], ['ZVEDNI','pick']].forEach(([name, icon], n) => main(name, name, icon, 358, 10 + n * 55, () => run(name)));
+      main('save','ULOŽ (F6)','save',421,10,openSave); main('load','NAČTI (F7)','load',421,65,() => openFile(keys.control));
+      main('turbo','TURBO (F8)','turbo',421,120,toggleTurbo,{ disabled: false, active: turbo, toggle: true });
+      main('exit','KONEC','exit',421,175,() => { stop(); $('exit-dialog').showModal(); });
+    } else if (baseMode === 'learn') {
+      main('edit','OPRAV','edit_command',358,10,() => chooseAction('edit'));
+      main('flowchart','KOPENOGRAM','flowchart',358,65,() => chooseAction('flowchart'));
+      main('delete','CHYBA — smazat příkaz','delete_command',358,120,() => chooseAction('delete'));
+      main('save','ULOŽ (F6)','save',421,10,openSave); main('load','NAČTI (F7)','load',421,65,() => openFile(keys.control));
+      main('archive','ARCHIV','archive',421,120,toggleArchive,{ active: archive, toggle: true });
+    } else {
+      [['wall_tool','ZEĎ (Z)'], ['erase_tool','SMAŽ (X)'], ['put','POLOŽ (P)'], ['pick','ZVEDNI (U)']].forEach(([name, label], n) => {
+        main(name,label,name,358,10 + n * 55,() => { cityTool = name; render(); },{ active: cityTool === name, toggle: true });
+        text(['Z','X','P','U'][n],350,27+n*55);
+      });
+      main('save','ULOŽ (F6)','save',421,10,openSave); main('load','NAČTI (F7)','load',421,65,() => openFile(false));
+      main('new-city','NOVÉ (N)','new_city',421,120,newCity);
+      text('F6',403,27); text('F7',403,82); text('N',412,137);
+    }
+  }
+  function syncControls() {
+    const container = $('controls'), ids = new Set(buttons.map(b => b.id));
+    for (const element of Array.from(container.children)) if (!ids.has(element.dataset.id)) element.remove();
+    for (const b of buttons) {
+      let element = Array.from(container.children).find(node => node.dataset.id === b.id);
+      if (!element) {
+        element = document.createElement('button'); element.className = 'screen-control'; element.dataset.id = b.id;
+        element.type = 'button';
+        element.addEventListener('pointerdown', () => { pressed = element.dataset.id; render(); });
+        element.addEventListener('click', event => {
+          const current = buttons.find(candidate => candidate.id === element.dataset.id);
+          if (current && !current.disabled) guarded(() => current.action(event));
+        });
+        container.appendChild(element);
+      }
+      Object.assign(element.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' });
+      element.setAttribute('aria-label', b.label); element.title = b.label; element.disabled = b.disabled;
+      if (b.toggle) element.setAttribute('aria-pressed', String(b.active)); else element.removeAttribute('aria-pressed');
+    }
+  }
+  function render() {
+    if (!images.step) return;
+    buttons.length = 0; ctx.imageSmoothingEnabled = false; fill(0, 0, 640, 480, 7);
+    if (mode === 'help') drawHelp();
+    else if (mode === 'learn') { if (view === 'flowchart' && !draft) drawFlowchart(); else drawSource(); }
+    else drawCity();
+    drawButtons(); drawDictionary(); drawTabs();
+    panel(335, 372, 154, 72, messageError ? 12 : 7); panel(335, 441, 154, 22, 15);
+    const lines = wrap(mode === 'help' ? 'Pomoc\n-----\nPgUp / PgDown' : message, 18).slice(0, 4);
+    lines.forEach((value, n) => text(value, 412 - value.length * 4, 385 + n * 13, messageError ? 15 : 8));
+    input.hidden = mode === 'city' || mode === 'help'; input.disabled = Boolean(execution);
+    $('sample-button').disabled = Boolean(execution || draft);
+    $('archive-export').hidden = archiveEntries.length === 0;
+    syncControls();
+  }
+  function switchMode(next) {
+    if (draft) return status('Nejdříve dokonči příkaz tlačítkem KONEC.');
+    stop(false);
+    if (next === 'help') { previousMode = mode === 'help' ? previousMode : mode; helpPage = { work: 0, learn: 1, city: 2 }[previousMode]; }
+    if ((mode === 'city' || (mode === 'help' && previousMode === 'city')) && next !== 'help') {
+      if (world.cells[C.index(cursor.x, cursor.y)] !== C.WALL) { world.x = cursor.x; world.y = cursor.y; }
+    }
+    if (next === 'city' && mode !== 'help') cursor = { x: world.x, y: world.y };
+    mode = next; dictionaryAction = ''; viewScroll = 0;
+    status(next === 'learn' ? 'Který příkaz se mám naučit (nebo vypsat)' : next === 'city' ? 'Zadej zdi a značky' : 'Zadej známý příkaz');
+    persist(); if (next === 'city' || next === 'help') screen.focus(); else input.focus();
+  }
+  function toggleTurbo() { turbo = !turbo; persist(); render(); }
+  function toggleArchive() { archive = !archive; persist(); status(archive ? 'Archiv zapnutý. Změny se zaznamenají.' : 'Archiv vypnutý.'); }
+  function beep() {
+    if (!sound) return;
+    try {
+      audio ||= new (window.AudioContext || window.webkitAudioContext)();
+      const oscillator = audio.createOscillator(), gain = audio.createGain();
+      oscillator.type = 'square'; oscillator.frequency.value = 660; gain.gain.value = .018;
+      oscillator.connect(gain); gain.connect(audio.destination); oscillator.start(); oscillator.stop(audio.currentTime + .035);
+    } catch { /* Audio is optional. */ }
+  }
+  function stop(announce = true) {
+    const wasRunning = Boolean(execution); execution = null; playing = false; runToken++;
+    if (wasRunning) { persist(); input.focus(); if (announce) status('Přerušeno klávesou Esc.'); else render(); }
+  }
+  function startExecution(name) {
+    if (draft) return acceptDraft(name);
+    if (mode !== 'work') switchMode('work');
+    stop(false); selected = C.PRIMITIVES.includes(name) ? selected : name;
+    execution = C.execute(world, commands, name, keys); view = 'source';
+  }
+  async function animate(token) {
+    let lastPrimitive = performance.now();
+    while (execution && playing && token === runToken) {
+      const until = performance.now() + 8;
+      try {
+        do {
+          const result = execution.next();
+          if (result.done) { execution = null; playing = false; persist(); status('Zadej známý příkaz'); input.focus(); return; }
+          if (result.value.type === 'primitive') {
+            lastPrimitive = performance.now(); beep(); render();
+            if (!turbo && !keys.shift) break;
+          }
+        } while (performance.now() < until);
+      } catch (error) { stop(false); status(error.message, true); return; }
+      const delay = turbo || keys.shift ? 0 : Math.max(0, (Number($('speed')?.value) || 300) - (performance.now() - lastPrimitive));
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+  function run(name) {
+    if (execution) return;
+    name = C.resolve(name, [...C.PRIMITIVES, ...commands.map(c => c.name)]);
+    startExecution(name); if (!execution) return;
+    playing = true; status(`Provádím ${name}`); animate(runToken);
+  }
+  function togglePlay() {
+    if (playing) { playing = false; runToken++; render(); return; }
+    if (draft || mode === 'city') return;
+    guarded(() => {
+      if (!execution) startExecution(input.value.trim() || selected || 'KROK');
+      if (execution) { playing = true; render(); animate(runToken); }
+    });
+  }
+  function beginDraft(name) {
+    name = C.validName(name);
+    draft = { name, actions: [], pending: null }; selected = name; dictionaryAction = ''; view = 'source';
+    status('Zadej známý příkaz'); input.value = ''; input.focus();
+  }
+  function finishDraft() {
+    const candidate = { name: draft.name, body: draftState().body };
+    const next = [...commands.filter(command => command.name !== candidate.name), candidate];
+    C.validateCommands(next); C.encodeKar(next);
+    if (archive) archiveEntries.push(C.formatCommand(candidate));
+    commands = next; selected = candidate.name; draft = null; persist(); status('Příkaz je naučený.');
+  }
+  function acceptDraft(raw) {
+    const name = C.resolve(raw, [...C.PRIMITIVES, ...Object.keys(C.CONDITIONS), ...commands.map(c => c.name), draft.name, 'KDYZ', 'DOKUD', 'OPAKUJ', 'JE', 'NENI', 'KONEC', 'CHYBA']);
+    if (name === 'CHYBA') {
+      if (draft.pending) draft.pending = null; else draft.actions.pop();
+      status('Zadej známý příkaz'); return;
+    }
+    if (draft.pending) {
+      const pending = draft.pending;
+      if (pending.kind === 'repeat') {
+        const count = Number(name);
+        if (!Number.isInteger(count) || count < 1 || count > 255) throw new C.KarelError('Kolikrát? Zadej číslo 1 až 255.');
+        draft.actions.push({ type: 'open', node: { type: 'repeat', count } }); draft.pending = null; status('Zadej známý příkaz'); return;
+      }
+      if (['JE', 'NENI'].includes(name)) { pending.negated = name === 'NENI'; pending.stage = 'condition'; status('Která podmínka?'); return; }
+      if (pending.stage !== 'condition' || !Object.hasOwn(C.CONDITIONS, name)) throw new C.KarelError(pending.stage === 'condition' ? 'Která podmínka?' : 'Zvol JE nebo NENI.');
+      draft.actions.push({ type: 'open', node: { type: pending.kind, condition: name, negated: pending.negated } });
+      draft.pending = null; status('Zadej známý příkaz'); return;
+    }
+    if (name === 'KONEC' || name === 'JINAK') {
+      const state = draftState();
+      if (state.stack.length === 1) { if (name === 'JINAK') throw new C.KarelError('JINAK patří k podmínce KDYZ.'); finishDraft(); }
+      else { draft.actions.push({ type: 'end' }); status('Zadej známý příkaz'); }
+    } else if (['KDYZ', 'DOKUD', 'OPAKUJ'].includes(name)) {
+      draft.pending = { kind: { KDYZ: 'if', DOKUD: 'while', OPAKUJ: 'repeat' }[name], stage: 'polarity', negated: false };
+      status(name === 'OPAKUJ' ? 'Kolikrát? (1 až 255)' : 'Zvol JE nebo NENI.');
+    } else {
+      if (![...C.PRIMITIVES, ...commands.map(c => c.name), draft.name].includes(name)) throw new C.KarelError(`Neznámý příkaz: ${name}`);
+      draft.actions.push({ type: 'call', name }); status('Zadej známý příkaz');
+    }
+  }
+  function chooseAction(action) {
+    dictionaryAction = action; status(action === 'edit' ? 'Který příkaz mám opravit?' : action === 'flowchart' ? 'Který příkaz mám nakreslit?' : 'Který příkaz mám smazat?');
+  }
+  function selectCommand(name) {
+    if (execution) return;
+    if (draft) return acceptDraft(name);
+    selected = name; viewScroll = 0;
+    if (mode === 'work') run(name);
+    else if (mode === 'learn') {
+      if (dictionaryAction === 'delete') {
+        const dependent = commands.find(c => c.name !== name && C.references(c.body).has(name));
+        if (dependent) throw new C.KarelError(`Nelze smazat. Používá jej ${dependent.name}.`);
+        commands = commands.filter(c => c.name !== name); selected = ''; dictionaryAction = ''; persist(); status('Příkaz smazán.');
+      } else if (dictionaryAction === 'edit') { dictionaryAction = ''; openEditor(name); }
+      else { view = dictionaryAction === 'flowchart' ? 'flowchart' : 'source'; render(); }
+    } else render();
+  }
+  function submitCommand(raw) {
+    raw = raw.trim(); if (!raw) return;
+    if (execution) return;
+    if (draft) {
+      for (const word of C.normalize(raw).split(/\s+/)) { if (word !== 'KRAT') { if (!draft) throw new C.KarelError('Příkaz už je dokončený.'); acceptDraft(word); } }
+      return;
+    }
+    const name = C.resolve(raw, [...C.RESERVED, ...commands.map(c => c.name)]);
+    if (name === 'ULOZ') return openSave();
+    if (name === 'NACTI' || name === 'PRIPOJ') return openFile(name === 'PRIPOJ');
+    if (name === 'TURBO') return toggleTurbo();
+    if (name === 'ZVUK') { sound = !sound; persist(); status(sound ? 'Zvuk zapnutý.' : 'Zvuk vypnutý.'); return; }
+    if (mode === 'learn') {
+      if (name === 'OPRAV') return chooseAction('edit');
+      if (name === 'KOPENOGRAM') return chooseAction('flowchart');
+      if (name === 'CHYBA') return chooseAction('delete');
+      if (name === 'ARCHIV') return toggleArchive();
+      if (commands.some(command => command.name === name)) return selectCommand(name);
+      return beginDraft(name);
+    }
+    if (name === 'KONEC') { $('exit-dialog').showModal(); return; }
+    run(name);
+  }
+  function paintCell(x, y, erase = false, setValue = null) {
+    if (mode !== 'city') return;
+    cursor = { x, y }; const at = C.index(x, y), value = world.cells[at];
+    if (setValue !== null) world.cells[at] = setValue;
+    else if (erase || cityTool === 'erase_tool') world.cells[at] = 0;
+    else if (cityTool === 'wall_tool') world.cells[at] = C.WALL;
+    else if (cityTool === 'put' && value !== C.WALL) world.cells[at] = Math.min(9, value + 1);
+    else if (cityTool === 'pick' && value !== C.WALL) world.cells[at] = Math.max(0, value - 1);
+    persist(); render();
+  }
+  function newCity() {
+    world = C.createWorld(); cursor = { x: 0, y: 11 }; persist(); status('Zadej zdi a značky');
+  }
+  function openFile(append) {
+    if (execution || draft) return;
+    appendImport = append; $('file-input').value = ''; $('file-input').click();
+  }
+  function openSave() {
+    if (execution || draft) return;
+    saveKind = mode === 'city' || (mode === 'help' && previousMode === 'city') ? 'mes' : 'kar';
+    $('save-title').textContent = saveKind === 'mes' ? 'Uložit město' : 'Uložit slovník';
+    $('save-name').value = saveKind === 'mes' ? 'MESTO.MES' : 'SLOVNIK.KAR';
+    $('save-dialog').showModal(); $('save-name').focus();
+  }
+  function download(bytes, filename, mime = 'application/octet-stream') {
+    const link = document.createElement('a'), url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function openEditor(name = '') {
+    if (execution) return;
+    let contents = C.formatSource(commands);
+    if (draft) {
+      const state = draftState();
+      contents = C.formatSource([...commands, { name: draft.name, body: state.body }]);
+    }
+    if (!contents.trim()) contents = 'PRIKAZ CTVERec ZNAMENA\n  OPAKUJ 4 KRAT\n    KROK\n    VLEVOVBOK\n  KONEC\nKONEC\n'.toUpperCase();
+    $('source-editor').value = contents; $('editor-error').textContent = '';
+    $('editor-dialog').showModal(); $('source-editor').focus();
+    if (name) { const at = contents.indexOf('PRIKAZ ' + name + ' '); if (at >= 0) $('source-editor').setSelectionRange(at, at); }
+  }
+  function useExamples() {
+    stop(false); draft = null;
+    world = C.createWorld(); world.cells = C.decodeMes(O.mes); commands = C.decodeKar(O.kar);
+    selected = 'SBIREJ'; scroll = 0; cursor = { x: 0, y: 11 }; mode = 'work'; dictionaryAction = '';
+    persist(); status('Původní ukázka načtena. Zkus SBIREJ.');
+  }
+  function resize() {
+    const margin = document.fullscreenElement ? 0 : 24;
+    const scale = Math.min((window.innerWidth - margin * 2) / 640, (window.innerHeight - margin * 2) / 480);
+    screen.style.transform = `scale(${scale})`;
+    $('screen-wrap').style.width = `${640 * scale}px`;
+    $('screen-wrap').style.height = `${480 * scale}px`;
+  }
+  function point(event) {
+    const rectangle = screen.getBoundingClientRect();
+    return [(event.clientX - rectangle.left) * 640 / rectangle.width, (event.clientY - rectangle.top) * 480 / rectangle.height];
+  }
+  function paintEvent(event) {
+    const [x, y] = point(event);
+    if (x < 14 || x >= 314 || y < 14 || y >= 422) return;
+    const cellX = Math.floor((x - 14) / 30), cellY = Math.floor((y - 14) / 34), key = `${cellX}:${cellY}`;
+    if (pointerCell === key) return;
+    pointerCell = key; paintCell(cellX, cellY, event.buttons === 2 || event.button === 2);
+  }
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); const value = input.value; input.value = ''; guarded(() => submitCommand(value)); }
+  });
+  document.addEventListener('pointerup', () => { pressed = ''; drawing = false; pointerCell = ''; render(); });
+  canvas.addEventListener('pointerdown', event => {
+    if (mode !== 'city') { if (mode === 'work' || mode === 'learn') input.focus(); return; }
+    screen.focus(); drawing = true; pointerCell = ''; canvas.setPointerCapture(event.pointerId); paintEvent(event);
+  });
+  canvas.addEventListener('pointermove', event => { if (drawing) paintEvent(event); });
+  canvas.addEventListener('contextmenu', event => { if (mode === 'city') event.preventDefault(); });
+  screen.addEventListener('wheel', event => {
+    const [x] = point(event); event.preventDefault();
+    if (x >= 506) scroll += Math.sign(event.deltaY) * 3;
+    else if (mode === 'learn') viewScroll = Math.max(0, viewScroll + Math.sign(event.deltaY) * (view === 'flowchart' ? 36 : 3));
+    else if (mode === 'help') helpPage = (helpPage + Math.sign(event.deltaY) + HELP.length) % HELP.length;
+    render();
+  }, { passive: false });
+  screen.addEventListener('keydown', event => {
+    keys.control = event.ctrlKey; keys.shift = event.shiftKey;
+    if (event.key === 'Enter' && event.target === input) return;
+    if (event.key === ' ' && event.target.classList.contains('screen-control')) return;
+    if (/^F[1-4]$/.test(event.key)) { event.preventDefault(); switchMode(['help','work','learn','city'][Number(event.key[1]) - 1]); return; }
+    if (event.key === 'F6') { event.preventDefault(); openSave(); return; }
+    if (event.key === 'F7') { event.preventDefault(); openFile(event.ctrlKey); return; }
+    if (event.key === 'F8') { event.preventDefault(); toggleTurbo(); return; }
+    if (event.key === 'F9') { event.preventDefault(); sound = !sound; persist(); status(sound ? 'Zvuk zapnutý.' : 'Zvuk vypnutý.'); return; }
+    if (event.key === 'Escape') { event.preventDefault(); if (execution) stop(); else if (draft?.pending) { draft.pending = null; status('Zadej známý příkaz'); } else input.value = ''; return; }
+    if (event.key === ' ' && event.target !== input && !event.target.classList.contains('screen-control')) { event.preventDefault(); if (mode !== 'city') togglePlay(); return; }
+    if (mode === 'help' && ['PageUp','PageDown'].includes(event.key)) { event.preventDefault(); helpPage = (helpPage + (event.key === 'PageDown' ? 1 : -1) + HELP.length) % HELP.length; render(); return; }
+    if (mode === 'city') {
+      const offsets = { ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,-1], ArrowDown: [0,1] };
+      if (offsets[event.key]) {
+        event.preventDefault(); const [dx,dy] = offsets[event.key]; cursor.x = Math.max(0, Math.min(9, cursor.x + dx)); cursor.y = Math.max(0, Math.min(11, cursor.y + dy)); render();
+      } else if (/^[0-9]$/.test(event.key)) { event.preventDefault(); paintCell(cursor.x, cursor.y, false, Number(event.key)); }
+      else if (/^[zxp un]$/i.test(event.key)) {
+        event.preventDefault(); const name = event.key.toUpperCase();
+        if (name === 'N') newCity();
+        else if (name !== ' ') { cityTool = { Z: 'wall_tool', X: 'erase_tool', P: 'put', U: 'pick' }[name]; paintCell(cursor.x, cursor.y); }
+      }
+      return;
+    }
+  });
+  document.addEventListener('keydown', event => {
+    keys.control = event.ctrlKey; keys.shift = event.shiftKey;
+    if (event.key === 'Escape' && execution) stop();
+    // Every printable keystroke lands in the command input, whatever has focus.
+    if (mode !== 'city' && event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.altKey && !event.metaKey
+        && event.target instanceof Element && !event.target.closest('input, textarea, dialog')) {
+      event.preventDefault(); input.focus(); input.value += event.key;
+    }
+  });
+  document.addEventListener('keyup', event => { keys.control = event.ctrlKey; keys.shift = event.shiftKey; });
+  window.addEventListener('blur', () => { keys.control = false; keys.shift = false; });
+  function refocusApp() { const target = mode === 'city' || mode === 'help' || execution ? screen : input; target.focus(); }
+  function showInfo(show) { infoPanel.hidden = !show; infoButton.setAttribute('aria-expanded', String(show)); }
+  function hideInfo(refocus = true) { if (infoPanel.hidden) return; showInfo(false); if (refocus) refocusApp(); }
+  let enteredFullscreen = false;
+  function tryFullscreen() {
+    if (enteredFullscreen || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
+    document.documentElement.requestFullscreen().then(() => { enteredFullscreen = true; }).catch(() => { /* The next user gesture makes the attempt succeed. */ });
+  }
+  document.addEventListener('pointerdown', event => {
+    tryFullscreen();
+    if (!infoPanel.hidden && !infoPanel.contains(event.target) && event.target !== infoButton) hideInfo();
+  }, true);
+  document.addEventListener('keydown', event => {
+    tryFullscreen();
+    if (infoPanel.hidden) return;
+    const inside = infoPanel.contains(event.target);
+    if (event.key === 'Escape' || (!inside && event.key !== 'Enter' && event.key !== ' ')) { if (!inside) event.stopPropagation(); hideInfo(); }
+  }, true);
+  infoButton.addEventListener('click', () => showInfo(infoPanel.hidden));
+  window.addEventListener('resize', resize);
+  document.addEventListener('fullscreenchange', () => { resize(); refocusApp(); });
+  $('sample-button').onclick = () => { guarded(useExamples); hideInfo(); };
+  $('archive-export').onclick = () => { download(archiveEntries.join('\n\n'), 'ARCHIV.TXT', 'text/plain;charset=utf-8'); hideInfo(); };
+  $('reset-button').onclick = () => { stop(false); draft = null; commands = []; world = C.createWorld(); selected = ''; mode = 'work'; cursor = { x: 0, y: 11 }; persist(); status('Nová práce.'); hideInfo(); };
+  document.querySelectorAll('[data-close]').forEach(button => button.onclick = () => $(button.dataset.close).close());
+  $('editor-form').addEventListener('submit', event => {
+    event.preventDefault();
+    try {
+      const parsed = C.parseSource($('source-editor').value); C.validateCommands(parsed); C.encodeKar(parsed);
+      if (archive) archiveEntries.push(C.formatSource(parsed));
+      commands = parsed; draft = null; selected = commands[0]?.name || ''; persist(); $('editor-dialog').close(); switchMode('learn'); status('Příkazy uloženy. Přepni do PRÁCE.');
+    } catch (error) { $('editor-error').textContent = error.message; }
+  });
+  $('export-source').onclick = () => download($('source-editor').value, 'PRIKAZY.TXT', 'text/plain;charset=utf-8');
+  $('save-form').addEventListener('submit', event => {
+    event.preventDefault(); guarded(() => {
+      const bytes = saveKind === 'mes' ? C.encodeMes(world) : C.encodeKar(commands);
+      let filename = $('save-name').value.trim().replace(/[\\/:*?"<>|]/g, '_');
+      if (!filename.toLowerCase().endsWith('.' + saveKind)) filename += '.' + saveKind.toUpperCase();
+      download(bytes, filename); $('save-dialog').close(); status('Soubor stažen.');
+      if (archive && archiveEntries.length && saveKind === 'kar') download(archiveEntries.join('\n\n'), 'ARCHIV.TXT', 'text/plain;charset=utf-8');
+    });
+  });
+  $('file-input').addEventListener('change', async event => {
+    const file = event.target.files[0]; if (!file) return;
+    try {
+      if (file.size > 1024 * 1024) throw new C.KarelError('Soubor je příliš velký.');
+      if (/\.mes$/i.test(file.name)) {
+        const cells = C.decodeMes(await file.arrayBuffer()); world.cells = cells;
+        if (world.cells[C.index(world.x, world.y)] === C.WALL) {
+          const free = cells.findIndex(cell => cell !== C.WALL); if (free >= 0) { world.x = Math.floor(free / 12); world.y = free % 12; }
+        }
+        cursor = { x: world.x, y: world.y }; mode = 'city';
+      } else {
+        let parsed;
+        if (/\.kar$/i.test(file.name)) parsed = C.decodeKar(await file.arrayBuffer());
+        else if (/\.json$/i.test(file.name)) {
+          const data = JSON.parse(await file.text()); parsed = Array.isArray(data) ? data : data.commands;
+        } else parsed = C.parseSource(await file.text());
+        const next = appendImport ? [...commands.filter(command => !parsed.some(c => c.name === command.name)), ...parsed] : parsed;
+        C.validateCommands(next); C.encodeKar(next); commands = next; selected = commands[0]?.name || ''; scroll = 0;
+      }
+      persist(); status(`Načteno: ${file.name}`);
+    } catch (error) { status(error.message, true); }
+  });
+  try {
+    restore(); await loadImages(); resize(); status('Zadej známý příkaz'); input.focus(); tryFullscreen();
+  } catch (error) { $('accessible-status').textContent = `Grafiku se nepodařilo načíst: ${error.message}`; }
+})();

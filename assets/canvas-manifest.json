@@ -1,0 +1,786 @@
+{
+  "note": "Native DOSBox screenshot crops. Bounds use x0,y0,x1,y1, right/bottom exclusive.",
+  "exact_bitmap_matches": 31,
+  "artifacts": [
+    {
+      "name": "button_step",
+      "category": "button_with_frame",
+      "screenshot": "work.png",
+      "bounds": [
+        358,
+        10,
+        403,
+        55
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_step.png",
+      "bmp": "bmp/button_step.bmp"
+    },
+    {
+      "name": "button_turn_left",
+      "category": "button_with_frame",
+      "screenshot": "work.png",
+      "bounds": [
+        358,
+        65,
+        403,
+        110
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_turn_left.png",
+      "bmp": "bmp/button_turn_left.bmp"
+    },
+    {
+      "name": "button_put",
+      "category": "button_with_frame",
+      "screenshot": "work.png",
+      "bounds": [
+        358,
+        120,
+        403,
+        165
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_put.png",
+      "bmp": "bmp/button_put.bmp"
+    },
+    {
+      "name": "button_pick",
+      "category": "button_with_frame",
+      "screenshot": "work.png",
+      "bounds": [
+        358,
+        175,
+        403,
+        220
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_pick.png",
+      "bmp": "bmp/button_pick.bmp"
+    },
+    {
+      "name": "button_save",
+      "category": "button_with_frame",
+      "screenshot": "work.png",
+      "bounds": [
+        421,
+        10,
+        466,
+        55
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_save.png",
+      "bmp": "bmp/button_save.bmp"
+    },
+    {
+      "name": "button_load",
+      "category": "button_with_frame",
+      "screenshot": "work.png",
+      "bounds": [
+        421,
+        65,
+        466,
+        110
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_load.png",
+      "bmp": "bmp/button_load.bmp"
+    },
+    {
+      "name": "button_turbo",
+      "category": "button_with_frame",
+      "screenshot": "work.png",
+      "bounds": [
+        421,
+        120,
+        466,
+        165
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_turbo.png",
+      "bmp": "bmp/button_turbo.bmp"
+    },
+    {
+      "name": "button_exit",
+      "category": "button_with_frame",
+      "screenshot": "work.png",
+      "bounds": [
+        421,
+        175,
+        466,
+        220
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_exit.png",
+      "bmp": "bmp/button_exit.bmp"
+    },
+    {
+      "name": "button_edit_command",
+      "category": "button_with_frame",
+      "screenshot": "learning.png",
+      "bounds": [
+        358,
+        10,
+        403,
+        55
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_edit_command.png",
+      "bmp": "bmp/button_edit_command.bmp"
+    },
+    {
+      "name": "button_flowchart",
+      "category": "button_with_frame",
+      "screenshot": "learning.png",
+      "bounds": [
+        358,
+        65,
+        403,
+        110
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_flowchart.png",
+      "bmp": "bmp/button_flowchart.bmp"
+    },
+    {
+      "name": "button_delete_command",
+      "category": "button_with_frame",
+      "screenshot": "learning.png",
+      "bounds": [
+        358,
+        120,
+        403,
+        165
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_delete_command.png",
+      "bmp": "bmp/button_delete_command.bmp"
+    },
+    {
+      "name": "button_archive",
+      "category": "button_with_frame",
+      "screenshot": "learning.png",
+      "bounds": [
+        421,
+        120,
+        466,
+        165
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_archive.png",
+      "bmp": "bmp/button_archive.bmp"
+    },
+    {
+      "name": "button_wall_tool",
+      "category": "button_with_frame",
+      "screenshot": "city_clean.png",
+      "bounds": [
+        358,
+        10,
+        403,
+        55
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_wall_tool.png",
+      "bmp": "bmp/button_wall_tool.bmp"
+    },
+    {
+      "name": "button_erase_tool",
+      "category": "button_with_frame",
+      "screenshot": "city_clean.png",
+      "bounds": [
+        358,
+        65,
+        403,
+        110
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_erase_tool.png",
+      "bmp": "bmp/button_erase_tool.bmp"
+    },
+    {
+      "name": "button_new_city",
+      "category": "button_with_frame",
+      "screenshot": "city_clean.png",
+      "bounds": [
+        421,
+        120,
+        466,
+        165
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_new_city.png",
+      "bmp": "bmp/button_new_city.bmp"
+    },
+    {
+      "name": "button_undo_command",
+      "category": "button_with_frame",
+      "screenshot": "teaching_commands.png",
+      "bounds": [
+        358,
+        230,
+        403,
+        275
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_undo_command.png",
+      "bmp": "bmp/button_undo_command.bmp"
+    },
+    {
+      "name": "button_end_command",
+      "category": "button_with_frame",
+      "screenshot": "teaching_commands.png",
+      "bounds": [
+        358,
+        285,
+        403,
+        330
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_end_command.png",
+      "bmp": "bmp/button_end_command.bmp"
+    },
+    {
+      "name": "button_repeat",
+      "category": "button_with_frame",
+      "screenshot": "teaching_commands.png",
+      "bounds": [
+        420,
+        10,
+        465,
+        45
+      ],
+      "width": 45,
+      "height": 35,
+      "png": "canvas/button_repeat.png",
+      "bmp": "bmp/button_repeat.bmp"
+    },
+    {
+      "name": "button_while",
+      "category": "button_with_frame",
+      "screenshot": "teaching_commands.png",
+      "bounds": [
+        420,
+        52,
+        465,
+        87
+      ],
+      "width": 45,
+      "height": 35,
+      "png": "canvas/button_while.png",
+      "bmp": "bmp/button_while.bmp"
+    },
+    {
+      "name": "button_if",
+      "category": "button_with_frame",
+      "screenshot": "teaching_commands.png",
+      "bounds": [
+        420,
+        94,
+        465,
+        129
+      ],
+      "width": 45,
+      "height": 35,
+      "png": "canvas/button_if.png",
+      "bmp": "bmp/button_if.bmp"
+    },
+    {
+      "name": "button_is",
+      "category": "button_with_frame",
+      "screenshot": "teaching_conditions.png",
+      "bounds": [
+        410,
+        136,
+        443,
+        161
+      ],
+      "width": 33,
+      "height": 25,
+      "png": "canvas/button_is.png",
+      "bmp": "bmp/button_is.bmp"
+    },
+    {
+      "name": "button_is_not",
+      "category": "button_with_frame",
+      "screenshot": "teaching_conditions.png",
+      "bounds": [
+        448,
+        136,
+        481,
+        161
+      ],
+      "width": 33,
+      "height": 25,
+      "png": "canvas/button_is_not.png",
+      "bmp": "bmp/button_is_not.bmp"
+    },
+    {
+      "name": "button_condition_wall",
+      "category": "button_with_frame",
+      "screenshot": "teaching_conditions.png",
+      "bounds": [
+        428,
+        166,
+        461,
+        191
+      ],
+      "width": 33,
+      "height": 25,
+      "png": "canvas/button_condition_wall.png",
+      "bmp": "bmp/button_condition_wall.bmp"
+    },
+    {
+      "name": "button_condition_marker",
+      "category": "button_with_frame",
+      "screenshot": "teaching_conditions.png",
+      "bounds": [
+        410,
+        196,
+        443,
+        221
+      ],
+      "width": 33,
+      "height": 25,
+      "png": "canvas/button_condition_marker.png",
+      "bmp": "bmp/button_condition_marker.bmp"
+    },
+    {
+      "name": "button_condition_full",
+      "category": "button_with_frame",
+      "screenshot": "teaching_conditions.png",
+      "bounds": [
+        448,
+        196,
+        481,
+        221
+      ],
+      "width": 33,
+      "height": 25,
+      "png": "canvas/button_condition_full.png",
+      "bmp": "bmp/button_condition_full.bmp"
+    },
+    {
+      "name": "button_condition_north",
+      "category": "button_with_frame",
+      "screenshot": "teaching_conditions.png",
+      "bounds": [
+        428,
+        226,
+        461,
+        251
+      ],
+      "width": 33,
+      "height": 25,
+      "png": "canvas/button_condition_north.png",
+      "bmp": "bmp/button_condition_north.bmp"
+    },
+    {
+      "name": "button_condition_west",
+      "category": "button_with_frame",
+      "screenshot": "teaching_conditions.png",
+      "bounds": [
+        410,
+        251,
+        443,
+        276
+      ],
+      "width": 33,
+      "height": 25,
+      "png": "canvas/button_condition_west.png",
+      "bmp": "bmp/button_condition_west.bmp"
+    },
+    {
+      "name": "button_condition_east",
+      "category": "button_with_frame",
+      "screenshot": "teaching_conditions.png",
+      "bounds": [
+        445,
+        251,
+        478,
+        276
+      ],
+      "width": 33,
+      "height": 25,
+      "png": "canvas/button_condition_east.png",
+      "bmp": "bmp/button_condition_east.bmp"
+    },
+    {
+      "name": "button_condition_south",
+      "category": "button_with_frame",
+      "screenshot": "teaching_conditions.png",
+      "bounds": [
+        428,
+        276,
+        461,
+        301
+      ],
+      "width": 33,
+      "height": 25,
+      "png": "canvas/button_condition_south.png",
+      "bmp": "bmp/button_condition_south.bmp"
+    },
+    {
+      "name": "button_condition_random",
+      "category": "button_with_frame",
+      "screenshot": "teaching_conditions.png",
+      "bounds": [
+        410,
+        305,
+        443,
+        330
+      ],
+      "width": 33,
+      "height": 25,
+      "png": "canvas/button_condition_random.png",
+      "bmp": "bmp/button_condition_random.bmp"
+    },
+    {
+      "name": "button_condition_key",
+      "category": "button_with_frame",
+      "screenshot": "teaching_conditions.png",
+      "bounds": [
+        448,
+        305,
+        481,
+        330
+      ],
+      "width": 33,
+      "height": 25,
+      "png": "canvas/button_condition_key.png",
+      "bmp": "bmp/button_condition_key.bmp"
+    },
+    {
+      "name": "title_logo",
+      "category": "canvas",
+      "screenshot": "help_native.png",
+      "bounds": [
+        28,
+        19,
+        305,
+        70
+      ],
+      "width": 277,
+      "height": 51,
+      "png": "canvas/title_logo.png",
+      "bmp": "bmp/title_logo.bmp"
+    },
+    {
+      "name": "city_panel_empty",
+      "category": "canvas",
+      "screenshot": "city_clean.png",
+      "bounds": [
+        10,
+        10,
+        319,
+        427
+      ],
+      "width": 309,
+      "height": 417,
+      "png": "canvas/city_panel_empty.png",
+      "bmp": "bmp/city_panel_empty.bmp"
+    },
+    {
+      "name": "city_panel_example",
+      "category": "canvas",
+      "screenshot": "city_example.png",
+      "bounds": [
+        10,
+        10,
+        319,
+        427
+      ],
+      "width": 309,
+      "height": 417,
+      "png": "canvas/city_panel_example.png",
+      "bmp": "bmp/city_panel_example.bmp"
+    },
+    {
+      "name": "dictionary_panel",
+      "category": "canvas",
+      "screenshot": "dictionary_example.png",
+      "bounds": [
+        506,
+        10,
+        630,
+        462
+      ],
+      "width": 124,
+      "height": 452,
+      "png": "canvas/dictionary_panel.png",
+      "bmp": "bmp/dictionary_panel.bmp"
+    },
+    {
+      "name": "dictionary_selection_arrow",
+      "category": "canvas",
+      "screenshot": "dictionary_example.png",
+      "bounds": [
+        617,
+        35,
+        627,
+        48
+      ],
+      "width": 10,
+      "height": 13,
+      "png": "canvas/dictionary_selection_arrow.png",
+      "bmp": "bmp/dictionary_selection_arrow.bmp"
+    },
+    {
+      "name": "scroll_up",
+      "category": "canvas",
+      "screenshot": "work.png",
+      "bounds": [
+        508,
+        12,
+        628,
+        33
+      ],
+      "width": 120,
+      "height": 21,
+      "png": "canvas/scroll_up.png",
+      "bmp": "bmp/scroll_up.bmp"
+    },
+    {
+      "name": "scroll_down",
+      "category": "canvas",
+      "screenshot": "work.png",
+      "bounds": [
+        508,
+        439,
+        628,
+        460
+      ],
+      "width": 120,
+      "height": 21,
+      "png": "canvas/scroll_down.png",
+      "bmp": "bmp/scroll_down.bmp"
+    },
+    {
+      "name": "message_panel",
+      "category": "canvas",
+      "screenshot": "work.png",
+      "bounds": [
+        335,
+        372,
+        489,
+        443
+      ],
+      "width": 154,
+      "height": 71,
+      "png": "canvas/message_panel.png",
+      "bmp": "bmp/message_panel.bmp"
+    },
+    {
+      "name": "error_panel",
+      "category": "canvas",
+      "screenshot": "error_message.png",
+      "bounds": [
+        335,
+        372,
+        489,
+        443
+      ],
+      "width": 154,
+      "height": 71,
+      "png": "canvas/error_panel.png",
+      "bmp": "bmp/error_panel.bmp"
+    },
+    {
+      "name": "input_field",
+      "category": "canvas",
+      "screenshot": "work.png",
+      "bounds": [
+        335,
+        441,
+        489,
+        463
+      ],
+      "width": 154,
+      "height": 22,
+      "png": "canvas/input_field.png",
+      "bmp": "bmp/input_field.bmp"
+    },
+    {
+      "name": "flowchart_example",
+      "category": "canvas",
+      "screenshot": "flowchart.png",
+      "bounds": [
+        14,
+        350,
+        95,
+        423
+      ],
+      "width": 81,
+      "height": 73,
+      "png": "canvas/flowchart_example.png",
+      "bmp": "bmp/flowchart_example.bmp"
+    },
+    {
+      "name": "mode_tabs_work",
+      "category": "canvas",
+      "screenshot": "work.png",
+      "bounds": [
+        10,
+        426,
+        255,
+        463
+      ],
+      "width": 245,
+      "height": 37,
+      "png": "canvas/mode_tabs_work.png",
+      "bmp": "bmp/mode_tabs_work.bmp"
+    },
+    {
+      "name": "mode_tabs_learning",
+      "category": "canvas",
+      "screenshot": "learning.png",
+      "bounds": [
+        10,
+        426,
+        255,
+        463
+      ],
+      "width": 245,
+      "height": 37,
+      "png": "canvas/mode_tabs_learning.png",
+      "bmp": "bmp/mode_tabs_learning.bmp"
+    },
+    {
+      "name": "mode_tabs_city",
+      "category": "canvas",
+      "screenshot": "city_clean.png",
+      "bounds": [
+        10,
+        426,
+        255,
+        463
+      ],
+      "width": 245,
+      "height": 37,
+      "png": "canvas/mode_tabs_city.png",
+      "bmp": "bmp/mode_tabs_city.bmp"
+    },
+    {
+      "name": "mode_tabs_help",
+      "category": "canvas",
+      "screenshot": "help_native.png",
+      "bounds": [
+        10,
+        426,
+        255,
+        463
+      ],
+      "width": 245,
+      "height": 37,
+      "png": "canvas/mode_tabs_help.png",
+      "bmp": "bmp/mode_tabs_help.bmp"
+    },
+    {
+      "name": "button_step_disabled",
+      "category": "canvas",
+      "screenshot": "teaching_conditions.png",
+      "bounds": [
+        358,
+        10,
+        403,
+        55
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_step_disabled.png",
+      "bmp": "bmp/button_step_disabled.bmp"
+    },
+    {
+      "name": "button_condition_disabled",
+      "category": "canvas",
+      "screenshot": "teaching_commands.png",
+      "bounds": [
+        428,
+        166,
+        461,
+        191
+      ],
+      "width": 33,
+      "height": 25,
+      "png": "canvas/button_condition_disabled.png",
+      "bmp": "bmp/button_condition_disabled.bmp"
+    },
+    {
+      "name": "button_turbo_selected",
+      "category": "canvas",
+      "screenshot": "turbo_selected.png",
+      "bounds": [
+        421,
+        120,
+        466,
+        165
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_turbo_selected.png",
+      "bmp": "bmp/button_turbo_selected.bmp"
+    },
+    {
+      "name": "button_archive_selected",
+      "category": "canvas",
+      "screenshot": "archive_selected.png",
+      "bounds": [
+        421,
+        120,
+        466,
+        165
+      ],
+      "width": 45,
+      "height": 45,
+      "png": "canvas/button_archive_selected.png",
+      "bmp": "bmp/button_archive_selected.bmp"
+    },
+    {
+      "name": "marker_stack_9",
+      "category": "canvas",
+      "screenshot": "city_example.png",
+      "bounds": [
+        75,
+        15,
+        104,
+        48
+      ],
+      "width": 29,
+      "height": 33,
+      "png": "canvas/marker_stack_9.png",
+      "bmp": "bmp/marker_stack_9.bmp"
+    },
+    {
+      "name": "mouse_pointer",
+      "category": "canvas",
+      "screenshot": "work.png",
+      "bounds": [
+        319,
+        239,
+        330,
+        255
+      ],
+      "width": 11,
+      "height": 16,
+      "png": "canvas/mouse_pointer.png",
+      "bmp": "bmp/mouse_pointer.bmp"
+    }
+  ]
+}

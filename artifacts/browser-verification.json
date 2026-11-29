@@ -1,0 +1,23 @@
+{
+  "result": "passed",
+  "entrypoint": "file:// index.html",
+  "checks": [
+    "artwork",
+    "movement",
+    "city editing",
+    "DOS imports",
+    "i-panel sample",
+    "recursive sample",
+    "guided teaching",
+    "undo",
+    "flowchart",
+    "source validation",
+    "run/pause/stop",
+    "DOS exports",
+    "persistence",
+    "infinite-loop cancellation",
+    "help",
+    "mobile"
+  ],
+  "browser_errors": []
+}

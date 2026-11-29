@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""End-to-end checks in Chrome, opening index.html directly as a file.
+
+Requires: pip install playwright
+Uses CHROME_PATH, or /usr/bin/google-chrome; no test server or npm packages.
+"""
+import json
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = ROOT / 'artifacts'
+OUTPUT.mkdir(exist_ok=True)
+
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch(
+        executable_path=os.environ.get('CHROME_PATH', '/usr/bin/google-chrome'),
+        headless=True, args=['--no-sandbox'])
+    page = browser.new_page(viewport={'width': 1100, 'height': 1020}, device_scale_factor=1)
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.goto((ROOT / 'index.html').as_uri())
+    expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz')
+    expect(page.locator('.screen-control')).to_have_count(14)
+    expect(page.locator('#info-panel')).to_be_hidden()
+    page.screenshot(path=str(OUTPUT / 'web-work.png'), full_page=True)
+
+    def click(control):
+        page.locator(f'[data-id="{control}"]').click()
+
+    def command(value):
+        page.locator('#command-input').fill(value)
+        page.locator('#command-input').press('Enter')
+
+    def stored(expression):
+        page.wait_for_function("() => localStorage.getItem('karel97.web.v1') !== null")
+        return page.evaluate("expression => {const s=JSON.parse(localStorage.getItem('karel97.web.v1')); return Function('s', 'return '+expression)(s)}", expression)
+
+    def wait_stored(expression):
+        page.wait_for_function("expression => { const s=JSON.parse(localStorage.getItem('karel97.web.v1')); return s && Function('s', 'return '+expression)(s); }", arg=expression)
+
+    click('KROK')
+    wait_stored('s.world.x === 1')
+    expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz')
+    print('PASS native artwork loads from file://; basic movement')
+
+    click('mode-city')
+    page.locator('#screen').press('3')
+    wait_stored('s.world.cells[23] === 3')
+    page.locator('#screen').press('ArrowUp')
+    page.locator('#screen').press('z')
+    wait_stored('s.world.cells[22] === 255')
+    page.locator('#screen').press('x')
+    wait_stored('s.world.cells[22] === 0')
+    page.screenshot(path=str(OUTPUT / 'web-city.png'), full_page=True)
+    print('PASS city keyboard editing and column-major cell positions')
+
+    # Import genuine DOS files via the file input; all parsing happens in the browser.
+    page.locator('#file-input').set_input_files(str(ROOT / 'KAREL.MES'))
+    expect(page.locator('#accessible-status')).to_have_text('Načteno: KAREL.MES')
+    page.locator('#file-input').set_input_files(str(ROOT / 'VZOR.KAR'))
+    expect(page.locator('#accessible-status')).to_have_text('Načteno: VZOR.KAR')
+    wait_stored('s.commands.length === 9')
+    page.locator('#info-button').click()
+    expect(page.locator('#info-panel')).to_be_visible()
+    page.locator('#sample-button').click()
+    expect(page.locator('#info-panel')).to_be_hidden()
+    click('turbo')
+    click('command-SBIREJ')
+    expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz', timeout=30000)
+    wait_stored('s.world.cells.every(n => n === 0 || n === 255)')
+    assert stored('[s.world.x,s.world.y,s.world.direction]') == [0, 11, 0]
+    print('PASS original MES/KAR imports, i-panel sample load and recursive SBIREJ execution')
+    assert page.evaluate('document.activeElement?.id') == 'command-input'
+    print('PASS focus returns to the command input after execution')
+    page.evaluate("document.getElementById('info-button').focus()")
+    page.keyboard.press('k')
+    expect(page.locator('#command-input')).to_have_value('k')
+    print('PASS typing lands in the command input regardless of focus')
+
+    click('mode-learn')
+    command('DVA')
+    click('OPAKUJ')
+    command('2')
+    click('VLEVOVBOK')
+    click('KONEC')
+    click('KDYZ')
+    click('NENI')
+    page.screenshot(path=str(OUTPUT / 'web-teaching.png'), full_page=True)
+    click('ZED')
+    click('POLOZ')
+    click('CHYBA')
+    click('KONEC')  # THEN -> ELSE
+    click('KONEC')  # end IF
+    click('KONEC')  # commit definition
+    wait_stored("s.commands.some(c => c.name === 'DVA')")
+    command_definition = stored("s.commands.find(c => c.name === 'DVA')")
+    assert command_definition['body'][0]['count'] == 2
+    assert command_definition['body'][1]['negated'] is True
+    assert command_definition['body'][1]['body'] == []
+    click('flowchart')
+    click('command-DVA')
+    page.screenshot(path=str(OUTPUT / 'web-flowchart.png'), full_page=True)
+    print('PASS guided teaching, repeat, conditions, undo and flowchart')
+
+    # Text editing is transactional: invalid edits leave the live dictionary intact.
+    # The editor opens from the on-screen OPRAV button of the teaching mode.
+    click('edit')
+    click('command-DVA')
+    page.locator('#source-editor').fill('PRIKAZ BAD NEEXISTUJE KONEC')
+    page.locator('#editor-form button[type=submit]').click()
+    expect(page.locator('#editor-error')).to_contain_text('Neznámý')
+    assert stored('s.commands.length') == 10
+    page.locator('#source-editor').fill('PRIKAZ ROTACE OPAKUJ 4 KRAT VLEVOVBOK KONEC KONEC')
+    page.locator('#editor-form button[type=submit]').click()
+    expect(page.locator('#editor-dialog')).not_to_be_visible()
+    wait_stored("s.commands.length === 1 && s.commands[0].name === 'ROTACE'")
+
+    click('mode-work')
+    click('command-ROTACE')
+    expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz', timeout=15000)
+    wait_stored('s.world.direction === 0')
+    print('PASS source validation, text editing and a full run')
+
+    click('save')
+    with page.expect_download() as download_info:
+        page.locator('#save-form button[type=submit]').click()
+    downloaded_kar = OUTPUT / 'browser-export.KAR'
+    download_info.value.save_as(str(downloaded_kar))
+    decoded = page.evaluate('bytes => KarelCore.decodeKar(bytes)', list(downloaded_kar.read_bytes()))
+    assert decoded[0]['name'] == 'ROTACE'
+    click('mode-city')
+    click('save')
+    with page.expect_download() as download_info:
+        page.locator('#save-form button[type=submit]').click()
+    downloaded_mes = OUTPUT / 'browser-export.MES'
+    download_info.value.save_as(str(downloaded_mes))
+    assert len(downloaded_mes.read_bytes()) == 120
+    assert list(downloaded_mes.read_bytes()) == stored('s.world.cells')
+    page.reload()
+    expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz')
+    assert page.locator('[data-id="command-ROTACE"]').count() == 1
+    print('PASS original-format downloads and persisted reload')
+
+    click('mode-learn')
+    click('edit')
+    click('command-ROTACE')
+    page.locator('#source-editor').fill('PRIKAZ NAVZDY DOKUD JE VYCHOD KONEC KONEC')
+    page.locator('#editor-form button[type=submit]').click()
+    click('mode-work')
+    click('command-NAVZDY')
+    expect(page.locator('#accessible-status')).to_have_text('Provádím NAVZDY')
+    page.locator('#screen').press('Space')   # pause
+    page.locator('#screen').press('Space')   # resume
+    page.locator('#screen').press('Escape')  # interrupt
+    expect(page.locator('#accessible-status')).to_have_text('Přerušeno klávesou Esc.')
+    click('mode-help')
+    page.locator('#screen').press('PageDown')
+    page.screenshot(path=str(OUTPUT / 'web-help.png'), full_page=True)
+    print('PASS interruption of an infinite empty loop plus Space pause/resume and help navigation')
+
+    page.set_viewport_size({'width': 390, 'height': 844})
+    page.screenshot(path=str(OUTPUT / 'web-mobile.png'), full_page=True)
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    assert not errors, errors
+    browser.close()
+    print('PASS responsive viewport and zero browser exceptions')
+    (OUTPUT / 'browser-verification.json').write_text(json.dumps({
+        'result': 'passed', 'entrypoint': 'file:// index.html',
+        'checks': ['artwork', 'movement', 'city editing', 'DOS imports', 'i-panel sample',
+                   'recursive sample', 'guided teaching', 'undo', 'flowchart', 'source validation',
+                   'run/pause/stop', 'DOS exports', 'persistence', 'infinite-loop cancellation',
+                   'help', 'mobile'],
+        'browser_errors': errors,
+    }, indent=2) + '\n')
