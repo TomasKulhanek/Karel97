@@ -1,0 +1,14 @@
+# Byte-exact historical files — never EOL-normalize; MES/KAR must round-trip byte-for-byte.
+KAREL.EXE binary
+*.EXE binary
+KAREL.MES -text
+KAREL.TXT -text
+VZOR.KAR -text
+*.MES -text
+*.KAR -text
+
+# Images: no diffs, no merges, no normalization.
+*.png binary
+*.PNG binary
+*.bmp binary
+*.BMP binary

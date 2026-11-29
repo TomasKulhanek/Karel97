@@ -91,8 +91,9 @@ as robot movements. A 1,280-frame bound protects recursive execution.
 | File | Purpose |
 | --- | --- |
 | `js/core.js` | Pure world model, parser, formatter, interpreter, MES/KAR codecs |
-| `js/app.js` | Canvas rendering, accessible button overlays, teaching UI, browser integration |
+| `js/app.js` | Canvas rendering, accessible button overlays, teaching UI, browser integration, localization edge |
 | `js/original-data.js` | Generated local copies of original example bytes and glyph data |
+| `locales/cz.js`, `locales/en.js` | Locale data: words, sentences, help pages, and panel/dialog strings (Czech is the canonical template) |
 | `scripts/extract_assets.py` | Lossless executable bitmap-bank decoder |
 | `scripts/extract_canvas.py` | Verified screenshot matching and canvas cropping |
 | `scripts/prepare_web_data.py` | Packages example bytes and original letter glyphs for offline use |
@@ -108,6 +109,26 @@ node scripts/kar.js encode my-commands.txt MY.KAR
 
 [`examples/VZOR.txt`](examples/VZOR.txt) contains all nine recovered example definitions.
 
+## Localization
+
+Open the **(i)** corner icon: the first row is the language list — **cz** (default) and
+**en**. Switching it translates every visible sentence, the command vocabulary
+(`KROK→STEP`, `VLEVOVBOK→TURNLEFT`, `POLOZ→PUT`, `ZVEDNI→PICK`, `KDYZ→IF`,
+`OPAKUJ→REPEAT …`, `ULOŽ→SAVE` …), the help pages, and the panel/dialog texts; the
+canvas button bitmaps from the original program keep their pixel look.
+
+Translations live in JSON-shaped files `locales/cz.js` and `locales/en.js` because
+the app intentionally cannot `fetch()` on `file://`. The data layer stays canonical
+Czech — saved work, imported and exported files keep the canonical names, so a
+dictionary taught in English still round-trips through the original DOS program.
+One caveat: a taught command may not spell a keyword of the active language
+(`STEP`, `END`, `WALL` … cannot be command names in English, `KROK`/`KONEC`… in Czech).
+
+To add a language: copy `locales/cz.js`, translate the *values* (word keys and Czech
+phrases stay canonical), register it on `window.KarelLocales`, and add one
+`<script>` tag to `index.html` — the two-letter list in the (i) panel picks it up
+automatically.
+
 ## Verification
 
 ```sh
@@ -119,7 +140,8 @@ python3 tests/browser.py        # Chrome end-to-end checks, opening file:// dire
 The browser check uses `/usr/bin/google-chrome`; override it with `CHROME_PATH`.
 It verifies graphical loading, movement, city editing, genuine DOS file imports,
 recursive example execution, guided teaching, undo, editing, flowcharts, stepping,
-downloads, reload persistence, infinite-loop cancellation, and a mobile viewport.
+downloads, reload persistence, infinite-loop cancellation, the English localization,
+and a mobile viewport.
 Screenshots and results are in [`artifacts/`](artifacts/).
 
 A newly encoded dictionary containing **WEBTEST** was also loaded and executed

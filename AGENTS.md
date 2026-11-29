@@ -35,11 +35,15 @@ Never hand-edit `js/original-data.js` — it is generated.
 
 ## Architecture
 
-Three scripts, loaded with `defer` in `index.html`, in this order:
+Three scripts plus the locale files, loaded with `defer` in `index.html`, in this order — `js/core.js`, `js/original-data.js`, `locales/cz.js`, `locales/en.js`, `js/app.js`:
 
 - `js/core.js` — pure model, **no browser APIs**. UMD-style: `module.exports` under Node (tests, `scripts/kar.js`), `window.KarelCore` in the browser. World model (10×12 cells, `index = x*12 + y` column-major, `255` = wall, 0–9 markers), parser, formatter, MES/KAR codecs, interpreter.
 - `js/original-data.js` — generated, sets `window.KarelOriginal`.
-- `js/app.js` — all UI: canvas rendering from `assets/icons/` + `assets/sprites/`, DOM button overlays, the four modes (POMOC/F1, PRÁCE/F2, UČENÍ/F3, MĚSTO/F4), guided teaching, file import/export, and localStorage under key `karel97.web.v1`.
+- `js/app.js` — all UI: canvas rendering from `assets/icons/` + `assets/sprites/`, DOM button overlays, the four modes (POMOC/F1, PRÁCE/F2, UČENÍ/F3, MĚSTO/F4), guided teaching, file import/export, and localStorage under key `karel97.web.v1` (chosen language under `karel97.lang`).
+
+### Localization
+
+`core.js` is the **canonical, Czech data layer** — vocabulary (`PRIMITIVES`/`CONDITIONS`/`RESERVED`), AST names, thrown errors, and persisted state are never translated. `app.js` translates only at the edges: `tw()` maps words for labels/aria, `tr()` maps sentences (locales use `{0}` templates for interpolated names), `tc()` maps typed input and editor source back to canonical and expands dot-shortcuts against the current language, `applyDom()` fills `[data-i18n]`/`[data-i18n-aria]`. Locale files are JSON-shaped JS (true `.json` cannot be `fetch()`-ed on `file://`): `words` (canonical→display), `phrases`, `help` (five pages), `gui`. The (i)-panel language row is built from `Object.keys(KarelLocales)`; adding a language = copy `cz.js`, translate values, add one `<script>` tag. Never translate user command names; documented caveat: a command name must not spell a keyword of the active language.
 
 ### Interpreter
 
@@ -56,4 +60,4 @@ Exports from the web app must remain loadable by the original DOS executable (ve
 - Starting pose is `(0,11)` facing east. Directions are 0=E, 1=N, 2=W, 3=S; VLEVOVBOK increments direction. Boundaries act as walls.
 - Dictionary limits: at most **243 commands**, and encoded KAR must fit in 16 KiB (`encodeKar`/`decodeKar` fail past 16385 bytes).
 
-User-facing error and status messages are **Czech** (e.g. `KarelError('Neplatné město.')`); tests match some by regex — keep wording when editing.
+User-facing error and status messages are **Czech** (e.g. `KarelError('Neplatné město.')`); tests match some by regex — keep wording when editing. Locales translate them only at display time (`tr()` in `app.js`) — keep the canonical wording in code.

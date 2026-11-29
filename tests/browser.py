@@ -160,6 +160,39 @@ with sync_playwright() as playwright:
     page.screenshot(path=str(OUTPUT / 'web-help.png'), full_page=True)
     print('PASS interruption of an infinite empty loop plus Space pause/resume and help navigation')
 
+    # English localization via the language row in the i panel; data ids stay canonical.
+    page.locator('#info-button').click()
+    page.locator('[data-lang="en"]').click()
+    expect(page.locator('#accessible-status')).to_have_text('Enter a known command')
+    assert page.locator('[data-lang="en"][aria-pressed="true"]').count() == 1
+    expect(page.locator('#editor-title')).to_have_text('Command editor')
+    click('mode-work')
+    page.locator('#command-input').fill('TURNLEFT')
+    page.locator('#command-input').press('Enter')
+    wait_stored('s.world.direction === 1')
+    expect(page.locator('#accessible-status')).to_have_text('Enter a known command')
+    click('mode-learn')
+    command('STIR')
+    click('OPAKUJ')
+    command('5')
+    click('VLEVOVBOK')
+    click('KONEC')
+    click('KONEC')
+    wait_stored("s.commands.some(c => c.name === 'STIR') && s.commands.find(c => c.name === 'STIR').body[0].count === 5")
+    click('edit')
+    click('command-STIR')
+    page.locator('#source-editor').fill('COMMAND SPIN MEANS REPEAT 2 TIMES TURNLEFT END END')
+    page.locator('#editor-form button[type=submit]').click()
+    wait_stored("s.commands.length === 1 && s.commands[0].name === 'SPIN'")
+    click('mode-work')
+    click('command-SPIN')
+    expect(page.locator('#accessible-status')).to_have_text('Enter a known command', timeout=15000)
+    page.locator('#info-button').click()
+    page.locator('[data-lang="cz"]').click()
+    expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz')
+    page.locator('#info-button').click()
+    print('PASS English localization: command input, guided teaching, editor round-trip and back to Czech')
+
     page.set_viewport_size({'width': 390, 'height': 844})
     page.screenshot(path=str(OUTPUT / 'web-mobile.png'), full_page=True)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -171,6 +204,6 @@ with sync_playwright() as playwright:
         'checks': ['artwork', 'movement', 'city editing', 'DOS imports', 'i-panel sample',
                    'recursive sample', 'guided teaching', 'undo', 'flowchart', 'source validation',
                    'run/pause/stop', 'DOS exports', 'persistence', 'infinite-loop cancellation',
-                   'help', 'mobile'],
+                   'help', 'english localization', 'mobile'],
         'browser_errors': errors,
     }, indent=2) + '\n')

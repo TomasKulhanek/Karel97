@@ -5,8 +5,75 @@
   const $ = id => document.getElementById(id);
   const canvas = $('canvas'), ctx = canvas.getContext('2d'), screen = $('screen'), input = $('command-input');
   const infoButton = $('info-button'), infoPanel = $('info-panel');
+  const LANGS = window.KarelLocales, LANGKEY = 'karel97.lang';
+  let lang = 'cz', locale = null;
+  function storedLang() {
+    try { const value = JSON.parse(localStorage.getItem(LANGKEY)); if (LANGS[value]) return value; } catch { /* A fresh start keeps Czech. */ }
+    return 'cz';
+  }
+  function tw(word) { return locale.words[C.normalize(word)] ?? word; }
+  function tr(text) {
+    const phrases = locale.phrases || {};
+    if (phrases[text] !== undefined) return phrases[text];
+    for (const [pattern, value] of Object.entries(phrases)) {
+      const at = pattern.indexOf('{0}');
+      if (at < 0 || !text.startsWith(pattern.slice(0, at))) continue;
+      const head = pattern.slice(0, at), tail = pattern.slice(at + 3);
+      if (text.length >= head.length + tail.length && text.endsWith(tail))
+        return value.replace('{0}', tw(text.slice(head.length, text.length - tail.length)));
+    }
+    return text;
+  }
+  function tc(text) {
+    text = String(text);
+    if (lang === 'cz') return text;
+    if (!locale.canonical) {
+      locale.canonical = Object.fromEntries(Object.entries(locale.words).map(([key, value]) => [value, key]));
+      locale.candidates = [C.PRIMITIVES, ['ULOZ', 'NACTI', 'PRIPOJ', 'TURBO', 'ZVUK', 'OPRAV', 'KOPENOGRAM', 'ARCHIV', 'CHYBA']].flat().map(word => locale.words[word]).filter(Boolean);
+    }
+    return text.split(/(\s+)/).map(part => {
+      if (!part || /^\s+$/.test(part)) return part;
+      const word = C.normalize(part);
+      if (locale.canonical[word]) return locale.canonical[word];
+      if (word.endsWith('.')) {
+        const matches = locale.candidates.filter(value => value.startsWith(word.slice(0, -1)));
+        if (matches.length === 1) return locale.canonical[matches[0]];
+      }
+      return part;
+    }).join('');
+  }
+  function translateSource(text) {
+    if (lang === 'cz') return text;
+    return String(text).split(/(\s+)/).map(part => /^[#0-9\s]*$/.test(part) ? part : (locale.words[C.normalize(part)] ?? part)).join('');
+  }
+  function buildLangs() {
+    const row = $('langs');
+    row.textContent = '';
+    for (const [code, data] of Object.entries(LANGS)) {
+      const item = document.createElement('button');
+      item.type = 'button'; item.dataset.lang = code; item.textContent = code; item.title = data.name;
+      item.setAttribute('aria-pressed', String(code === lang));
+      item.addEventListener('click', () => { if (code !== lang) setLang(code); });
+      row.appendChild(item);
+    }
+  }
+  function applyDom() {
+    for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = locale.gui[el.dataset.i18n] ?? '';
+    for (const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', locale.gui[el.dataset.i18nAria] ?? '');
+  }
+  function emitMessage() { status(message, messageError); }
+  function setLang(next) {
+    if (!LANGS[next]) return;
+    lang = next; locale = LANGS[lang];
+    try { localStorage.setItem(LANGKEY, JSON.stringify(lang)); } catch { /* Preferences are optional. */ }
+    document.documentElement.lang = lang === 'cz' ? 'cs' : lang;
+    document.title = locale.gui.title;
+    $('langs').querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item.dataset.lang === lang)));
+    applyDom(); emitMessage();
+  }
+  lang = storedLang();
   const COLORS = ['#000000', '#0000ad', '#00aa00', '#00aaad', '#de1410', '#ad00ad', '#ad5500', '#d6cbb5', '#525552', '#5255ff', '#52ff52', '#52ffff', '#ff5552', '#ff55ff', '#ffff52', '#ffffff'];
-  const MODE_NAMES = { work: 'PRÁCE', learn: 'UČENÍ', city: 'MĚSTO', help: 'POMOC' };
+  const MODE_NAMES = { work: 'PRACE', learn: 'UCENI', city: 'MESTO', help: 'POMOC' };
   const STORAGE = 'karel97.web.v1';
   const images = {}, buttons = [];
   let world = C.createWorld(), commands = [], mode = 'work', previousMode = 'work';
@@ -19,14 +86,14 @@
 
   function status(text, error = false) {
     message = text; messageError = error;
-    $('accessible-status').textContent = text;
+    $('accessible-status').textContent = tr(text);
     render();
   }
   function persist() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       try { localStorage.setItem(STORAGE, JSON.stringify({ version: 1, world, commands, turbo, sound, archive, selected, archiveEntries })); }
-      catch { $('accessible-status').textContent = 'Automatické uložení není dostupné. Použij ULOŽ pro stažení souboru.'; }
+      catch { $('accessible-status').textContent = tr('Automatické uložení není dostupné. Použij ULOŽ pro stažení souboru.'); }
     }, 150);
   }
   function restore() {
@@ -132,7 +199,7 @@
       line(x, y, x + 64, y, 15); line(x, y, x + 9, y + 35, 15);
       line(x + 64, y, x + 54, y + 35, mode === name ? 0 : 8); line(x + 9, y + 35, x + 54, y + 35, mode === name ? 0 : 8);
       image(`tab_${name}`, x + 14, y + 3);
-      button('mode-' + name, MODE_NAMES[name] + ` (F${n + 1})`, null, x + 5, y, () => switchMode(name), { invisible: true, width: 55, height: 36, active: mode === name, disabled: Boolean(draft) });
+      button('mode-' + name, tw(MODE_NAMES[name]) + ` (F${n + 1})`, null, x + 5, y, () => switchMode(name), { invisible: true, width: 55, height: 36, active: mode === name, disabled: Boolean(draft) });
     });
   }
   function drawDictionary() {
@@ -205,17 +272,10 @@
     const y = 20 - viewScroll; box(18, y, 292, 20, 0); text(command.name, 22, y + 6); draw(command.body, 18, y + 20, 292);
     ctx.restore();
   }
-  const HELP = [
-    ['Karel je v rezimu Prace:', 'KROK     krok ve smeru sipky\nVLEVOVBOK otoceni vlevo\nPOLOZ    polozi jednu znacku\nZVEDNI   zvedne jednu znacku\n\nULOZ     stahne slovnik KAR\nNACTI    otevre slovnik KAR\nPRIPOJ   pripoji dalsi slovnik\nTURBO F8 vyssi rychlost\nZVUK  F9 zapne/vypne zvuk\n\nPrikazy lze zadavat mysi nebo\nnapsanim a stiskem Enter.\nZkratka KR. znamena KROK.\n\nShift zrychluje vykonavani.\nEsc prerusi bezici prikaz.\nSlovnik vpravo je abecedni.'],
-    ['Karel je v rezimu Uceni:', 'Napis nove jmeno prikazu.\nSkladej jej tlacitky nebo\npomoci prikazoveho radku.\n\nOPRAV     textovy editor\nKOPENOGRAM graficky zapis\nCHYBA     smazani prikazu\nARCHIV    zaznam zmen\n\nOPAKUJ 1 az 255 KRAT\nKDYZ JE/NENI podminka\nDOKUD JE/NENI podminka\n\nKONEC uzavira blok. U KDYZ\nprvni KONEC zacne JINAK.\nDruhy ukonci celou podminku.\nPosledni KONEC ulozi prikaz.\nCHYBA vraci posledni vlozeni.\n\nPrikaz muze volat sam sebe.'],
-    ['Karel je v rezimu Mesto:', 'Mesto ma 10 x 12 policek.\nNa policku je zed nebo\n0 az 9 znacek.\n\nVyber nastroj a kresli mysi.\nPrave tlacitko maze.\n\nSipky    posun kurzoru\nZ        zed\nX        smazat\nP        poloz znacku\nU        zvedni znacku\n0 az 9   nastav pocet\nN        nove prazdne mesto\n\nULOZ / F6 stahne mesto MES.\nNACTI / F7 nacte mesto MES.\n\nPo prepnuti do Prace stoji\nKarel na pozici kurzoru.'],
-    ['Podminky:', 'ZED      zed pred Karlem\nZNACKA   alespon jedna znacka\nPLNO     devet znacek\nSEVER    smer nahoru\nVYCHOD   smer doprava\nZAPAD    smer doleva\nJIH      smer dolu\nNAHODA   nahodne ano/ne (1:1)\nSTISKNUTO drzis klavesu Ctrl\n\nJE podminku testuje primo.\nNENI podminku obraci.\n\nDOKUD podminku testuje pred\nkazdym opakovanim.\n\nDo zdi ani ven z mesta\nKarel vstoupit nemuze.'],
-    ['Karel 97 v prohlizeci:', 'HTML + JavaScript + CSS.\nBez instalace a bez serveru.\n\n45 bitmap pochazi primo\nz puvodniho KAREL.EXE.\n\nPodporovane soubory:\nMES - puvodni mesta\nKAR - puvodni slovniky\nTXT - textovy zapis prikazu\n\nPrace se uklada automaticky\nv tomto prohlizeci.\nULOZ vytvori prenosny soubor.\n\nPuvodni program:\nTomas Kulhanek, 1997\n\nStranky pomoci: PgUp/PgDown.'],
-  ];
   function drawHelp() {
     panel(10, 10, 309, 417, 7);
     image('title_logo', 28, 19);
-    const [title, description] = HELP[helpPage]; text(title, 19, 109); line(19, 125, 307, 125, 0);
+    const [title, description] = locale.help[helpPage]; text(title, 19, 109); line(19, 125, 307, 125, 0);
     let y = 134; for (const row of wrap(description, 36)) { if (y > 413) break; text(row, 19, y); y += 12; }
   }
   function drawButtons() {
@@ -224,37 +284,37 @@
     const main = (id, label, icon, x, y, action, extra = {}) => button(id, label, icon, x, y, action, { disabled: busy, ...extra });
     if (draft) {
       [['KROK', 'step'], ['VLEVOVBOK', 'turn_left'], ['POLOZ', 'put'], ['ZVEDNI', 'pick'], ['CHYBA', 'undo_command'], ['KONEC', 'end_command']].forEach(([name, icon], n) =>
-        main(name, name, icon, 358, 10 + n * 55, () => acceptDraft(name), { disabled: pending && name !== 'CHYBA' }));
+        main(name, tw(name), icon, 358, 10 + n * 55, () => acceptDraft(name), { disabled: pending && name !== 'CHYBA' }));
       [['OPAKUJ', 'repeat'], ['DOKUD', 'while'], ['KDYZ', 'if']].forEach(([name, icon], n) =>
-        main(name, name, icon, 420, 10 + n * 42, () => acceptDraft(name), { disabled: pending }));
+        main(name, tw(name), icon, 420, 10 + n * 42, () => acceptDraft(name), { disabled: pending }));
       const options = [
         ['JE','is',410,136], ['NENI','is_not',448,136], ['ZED','condition_wall',428,166],
         ['ZNACKA','condition_marker',410,196], ['PLNO','condition_full',448,196], ['SEVER','condition_north',428,226],
         ['ZAPAD','condition_west',410,251], ['VYCHOD','condition_east',445,251], ['JIH','condition_south',428,276],
         ['NAHODA','condition_random',410,306], ['STISKNUTO','condition_key',448,306],
       ];
-      options.forEach(([name, icon, x, y]) => main(name, name, icon, x, y, () => acceptDraft(name), {
+      options.forEach(([name, icon, x, y]) => main(name, tw(name), icon, x, y, () => acceptDraft(name), {
         disabled: !draft.pending || (['JE', 'NENI'].includes(name) ? draft.pending.kind === 'repeat' : draft.pending.stage !== 'condition'),
         active: ['JE', 'NENI'].includes(name) && draft.pending?.stage === 'condition' && (name === 'NENI') === draft.pending.negated,
       }));
     } else if (baseMode === 'work') {
       [['KROK','step'], ['VLEVOVBOK','turn_left'], ['POLOZ','put'], ['ZVEDNI','pick']].forEach(([name, icon], n) => main(name, name, icon, 358, 10 + n * 55, () => run(name)));
-      main('save','ULOŽ (F6)','save',421,10,openSave); main('load','NAČTI (F7)','load',421,65,() => openFile(keys.control));
-      main('turbo','TURBO (F8)','turbo',421,120,toggleTurbo,{ disabled: false, active: turbo, toggle: true });
-      main('exit','KONEC','exit',421,175,() => { stop(); $('exit-dialog').showModal(); });
+      main('save', tw('ULOZ') + ' (F6)', 'save', 421, 10, openSave); main('load', tw('NACTI') + ' (F7)', 'load', 421, 65, () => openFile(keys.control));
+      main('turbo', tw('TURBO') + ' (F8)', 'turbo', 421, 120, toggleTurbo, { disabled: false, active: turbo, toggle: true });
+      main('exit', tw('KONEC'), 'exit', 421, 175, () => { stop(); $('exit-dialog').showModal(); });
     } else if (baseMode === 'learn') {
-      main('edit','OPRAV','edit_command',358,10,() => chooseAction('edit'));
-      main('flowchart','KOPENOGRAM','flowchart',358,65,() => chooseAction('flowchart'));
-      main('delete','CHYBA — smazat příkaz','delete_command',358,120,() => chooseAction('delete'));
-      main('save','ULOŽ (F6)','save',421,10,openSave); main('load','NAČTI (F7)','load',421,65,() => openFile(keys.control));
-      main('archive','ARCHIV','archive',421,120,toggleArchive,{ active: archive, toggle: true });
+      main('edit', tw('OPRAV'), 'edit_command', 358, 10, () => chooseAction('edit'));
+      main('flowchart', tw('KOPENOGRAM'), 'flowchart', 358, 65, () => chooseAction('flowchart'));
+      main('delete', tr('CHYBA — smazat příkaz'), 'delete_command', 358, 120, () => chooseAction('delete'));
+      main('save', tw('ULOZ') + ' (F6)', 'save', 421, 10, openSave); main('load', tw('NACTI') + ' (F7)', 'load', 421, 65, () => openFile(keys.control));
+      main('archive', tw('ARCHIV'), 'archive', 421, 120, toggleArchive, { active: archive, toggle: true });
     } else {
-      [['wall_tool','ZEĎ (Z)'], ['erase_tool','SMAŽ (X)'], ['put','POLOŽ (P)'], ['pick','ZVEDNI (U)']].forEach(([name, label], n) => {
-        main(name,label,name,358,10 + n * 55,() => { cityTool = name; render(); },{ active: cityTool === name, toggle: true });
+      [['wall_tool', 'ZEĎ (Z)'], ['erase_tool', 'SMAŽ (X)'], ['put', 'POLOŽ (P)'], ['pick', 'ZVEDNI (U)']].forEach(([name, label], n) => {
+        main(name, tr(label), name, 358, 10 + n * 55, () => { cityTool = name; render(); }, { active: cityTool === name, toggle: true });
         text(['Z','X','P','U'][n],350,27+n*55);
       });
-      main('save','ULOŽ (F6)','save',421,10,openSave); main('load','NAČTI (F7)','load',421,65,() => openFile(false));
-      main('new-city','NOVÉ (N)','new_city',421,120,newCity);
+      main('save', tw('ULOZ') + ' (F6)', 'save', 421, 10, openSave); main('load', tw('NACTI') + ' (F7)', 'load', 421, 65, () => openFile(false));
+      main('new-city', tr('NOVÉ (N)'), 'new_city', 421, 120, newCity);
       text('F6',403,27); text('F7',403,82); text('N',412,137);
     }
   }
@@ -286,7 +346,7 @@
     else drawCity();
     drawButtons(); drawDictionary(); drawTabs();
     panel(335, 372, 154, 72, messageError ? 12 : 7); panel(335, 441, 154, 22, 15);
-    const lines = wrap(mode === 'help' ? 'Pomoc\n-----\nPgUp / PgDown' : message, 18).slice(0, 4);
+    const lines = wrap(mode === 'help' ? tr('Pomoc\n-----\nPgUp / PgDown') : tr(message), 18).slice(0, 4);
     lines.forEach((value, n) => text(value, 412 - value.length * 4, 385 + n * 13, messageError ? 15 : 8));
     input.hidden = mode === 'city' || mode === 'help'; input.disabled = Boolean(execution);
     $('sample-button').disabled = Boolean(execution || draft);
@@ -348,7 +408,7 @@
     if (execution) return;
     name = C.resolve(name, [...C.PRIMITIVES, ...commands.map(c => c.name)]);
     startExecution(name); if (!execution) return;
-    playing = true; status(`Provádím ${name}`); animate(runToken);
+    playing = true; status(`Provádím ${tw(name)}`); animate(runToken);
   }
   function togglePlay() {
     if (playing) { playing = false; runToken++; render(); return; }
@@ -411,14 +471,14 @@
     else if (mode === 'learn') {
       if (dictionaryAction === 'delete') {
         const dependent = commands.find(c => c.name !== name && C.references(c.body).has(name));
-        if (dependent) throw new C.KarelError(`Nelze smazat. Používá jej ${dependent.name}.`);
+        if (dependent) throw new C.KarelError(`Nelze smazat. Používá jej ${tw(dependent.name)}.`);
         commands = commands.filter(c => c.name !== name); selected = ''; dictionaryAction = ''; persist(); status('Příkaz smazán.');
       } else if (dictionaryAction === 'edit') { dictionaryAction = ''; openEditor(name); }
       else { view = dictionaryAction === 'flowchart' ? 'flowchart' : 'source'; render(); }
     } else render();
   }
   function submitCommand(raw) {
-    raw = raw.trim(); if (!raw) return;
+    raw = tc(raw.trim()); if (!raw) return;
     if (execution) return;
     if (draft) {
       for (const word of C.normalize(raw).split(/\s+/)) { if (word !== 'KRAT') { if (!draft) throw new C.KarelError('Příkaz už je dokončený.'); acceptDraft(word); } }
@@ -460,7 +520,7 @@
   function openSave() {
     if (execution || draft) return;
     saveKind = mode === 'city' || (mode === 'help' && previousMode === 'city') ? 'mes' : 'kar';
-    $('save-title').textContent = saveKind === 'mes' ? 'Uložit město' : 'Uložit slovník';
+    $('save-title').textContent = locale.gui[saveKind === 'mes' ? 'saveCityTitle' : 'saveDictionaryTitle'];
     $('save-name').value = saveKind === 'mes' ? 'MESTO.MES' : 'SLOVNIK.KAR';
     $('save-dialog').showModal(); $('save-name').focus();
   }
@@ -477,9 +537,10 @@
       contents = C.formatSource([...commands, { name: draft.name, body: state.body }]);
     }
     if (!contents.trim()) contents = 'PRIKAZ CTVERec ZNAMENA\n  OPAKUJ 4 KRAT\n    KROK\n    VLEVOVBOK\n  KONEC\nKONEC\n'.toUpperCase();
-    $('source-editor').value = contents; $('editor-error').textContent = '';
+    const displayed = translateSource(contents);
+    $('source-editor').value = displayed; $('editor-error').textContent = '';
     $('editor-dialog').showModal(); $('source-editor').focus();
-    if (name) { const at = contents.indexOf('PRIKAZ ' + name + ' '); if (at >= 0) $('source-editor').setSelectionRange(at, at); }
+    if (name) { const at = displayed.indexOf(`${tw('PRIKAZ')} ${tw(name)} `); if (at >= 0) $('source-editor').setSelectionRange(at, at); }
   }
   function useExamples() {
     stop(false); draft = null;
@@ -519,7 +580,7 @@
     const [x] = point(event); event.preventDefault();
     if (x >= 506) scroll += Math.sign(event.deltaY) * 3;
     else if (mode === 'learn') viewScroll = Math.max(0, viewScroll + Math.sign(event.deltaY) * (view === 'flowchart' ? 36 : 3));
-    else if (mode === 'help') helpPage = (helpPage + Math.sign(event.deltaY) + HELP.length) % HELP.length;
+    else if (mode === 'help') helpPage = (helpPage + Math.sign(event.deltaY) + locale.help.length) % locale.help.length;
     render();
   }, { passive: false });
   screen.addEventListener('keydown', event => {
@@ -533,7 +594,7 @@
     if (event.key === 'F9') { event.preventDefault(); sound = !sound; persist(); status(sound ? 'Zvuk zapnutý.' : 'Zvuk vypnutý.'); return; }
     if (event.key === 'Escape') { event.preventDefault(); if (execution) stop(); else if (draft?.pending) { draft.pending = null; status('Zadej známý příkaz'); } else input.value = ''; return; }
     if (event.key === ' ' && event.target !== input && !event.target.classList.contains('screen-control')) { event.preventDefault(); if (mode !== 'city') togglePlay(); return; }
-    if (mode === 'help' && ['PageUp','PageDown'].includes(event.key)) { event.preventDefault(); helpPage = (helpPage + (event.key === 'PageDown' ? 1 : -1) + HELP.length) % HELP.length; render(); return; }
+    if (mode === 'help' && ['PageUp','PageDown'].includes(event.key)) { event.preventDefault(); helpPage = (helpPage + (event.key === 'PageDown' ? 1 : -1) + locale.help.length) % locale.help.length; render(); return; }
     if (mode === 'city') {
       const offsets = { ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,-1], ArrowDown: [0,1] };
       if (offsets[event.key]) {
@@ -586,10 +647,10 @@
   $('editor-form').addEventListener('submit', event => {
     event.preventDefault();
     try {
-      const parsed = C.parseSource($('source-editor').value); C.validateCommands(parsed); C.encodeKar(parsed);
+      const parsed = C.parseSource(tc($('source-editor').value)); C.validateCommands(parsed); C.encodeKar(parsed);
       if (archive) archiveEntries.push(C.formatSource(parsed));
       commands = parsed; draft = null; selected = commands[0]?.name || ''; persist(); $('editor-dialog').close(); switchMode('learn'); status('Příkazy uloženy. Přepni do PRÁCE.');
-    } catch (error) { $('editor-error').textContent = error.message; }
+    } catch (error) { $('editor-error').textContent = tr(error.message); }
   });
   $('export-source').onclick = () => download($('source-editor').value, 'PRIKAZY.TXT', 'text/plain;charset=utf-8');
   $('save-form').addEventListener('submit', event => {
@@ -624,6 +685,9 @@
     } catch (error) { status(error.message, true); }
   });
   try {
+    locale = LANGS[lang]; buildLangs(); applyDom();
+    document.documentElement.lang = lang === 'cz' ? 'cs' : lang;
+    document.title = locale.gui.title;
     restore(); await loadImages(); resize(); status('Zadej známý příkaz'); input.focus(); tryFullscreen();
-  } catch (error) { $('accessible-status').textContent = `Grafiku se nepodařilo načíst: ${error.message}`; }
+  } catch (error) { $('accessible-status').textContent = tr(`Grafiku se nepodařilo načíst: ${tr(error.message)}`); }
 })();
