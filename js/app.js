@@ -82,6 +82,7 @@
   let draft = null, dictionaryAction = '', view = 'source', helpPage = 0, viewScroll = 0;
   let execution = null, playing = false, runToken = 0, pressed = '', pointerCell = '', drawing = false;
   let saveTimer, saveKind = 'kar', appendImport = false, audio;
+  let animPose = null, animTimer;
   const archiveEntries = [], keys = { control: false, shift: false };
 
   function status(text, error = false) {
@@ -111,7 +112,7 @@
   function guarded(action) { try { action(); } catch (error) { status(error.message, true); } }
   async function loadImages() {
     const entries = O.images.map(name => [name, `assets/icons/${name}.png`]);
-    entries.push(['robot_body_keyed', 'assets/sprites/robot_body.png'], ['city_cursor_keyed', 'assets/sprites/city_cursor.png'], ['title_logo', 'assets/canvas/title_logo.png']);
+    entries.push(['robot_body_keyed', 'assets/sprites/robot_body.png'], ['robot_animation_1_keyed', 'assets/sprites/robot_animation_1.png'], ['robot_animation_2_keyed', 'assets/sprites/robot_animation_2.png'], ['robot_animation_3_keyed', 'assets/sprites/robot_animation_3.png'], ['city_cursor_keyed', 'assets/sprites/city_cursor.png'], ['title_logo', 'assets/canvas/title_logo.png']);
     await Promise.all(entries.map(([name, path]) => new Promise((resolve, reject) => {
       const image = new Image(); image.onload = () => { images[name] = image; resolve(); };
       image.onerror = () => reject(new Error(`Chybí bitmapa ${name}.`)); image.src = path;
@@ -188,8 +189,12 @@
     if (mode === 'city') transparentImage('city_cursor', 22 + cursor.x * 30, 23 + cursor.y * 34);
     else {
       const x = 15 + world.x * 30, y = 15 + world.y * 34;
-      transparentImage('robot_body', x, y);
-      image(['direction_east', 'direction_north', 'direction_west', 'direction_south'][world.direction], x + 9, y + 14);
+      // While a step is in progress, the walking pose bitmap covers the midpoint
+      // between the starting and ending cell (half cell = 15 px x, 17 px y).
+      const moving = animPose && performance.now() < animPose.mid;
+      const ox = moving ? animPose.dx * 15 : 0, oy = moving ? animPose.dy * 17 : 0;
+      transparentImage(moving ? animPose.pose : 'robot_body', x - ox, y - oy);
+      image(['direction_east', 'direction_north', 'direction_west', 'direction_south'][world.direction], x - ox + 9, y - oy + 14);
     }
   }
   function drawTabs() {
@@ -243,33 +248,89 @@
     ctx.save(); ctx.beginPath(); ctx.rect(14, 14, 301, 409); ctx.clip();
     const start = draft ? Math.max(0, lines.length - 48) : Math.min(viewScroll, Math.max(0, lines.length - 48));
     const shown = lines.slice(start, start + 48); let y = 422 - shown.length * 8;
-    shown.forEach(value => { const trimmed = value.trim(); text(value, 14, y, C.PRIMITIVES.includes(trimmed) ? 4 : /^(KDYZ|DOKUD|OPAKUJ|KONEC JINAK)/.test(trimmed) ? 1 : 0); y += 8; });
+    shown.forEach(value => { const trimmed = value.trim(); text(value, 14, y, C.PRIMITIVES.includes(trimmed) ? 4 : /^(KDYZ|KONEC JINAK|KONEC)/.test(trimmed) ? 1 : /^(PRIKAZ|DOKUD|OPAKUJ)/.test(trimmed) ? 2 : 0); y += 8; });
     ctx.restore();
   }
   function drawFlowchart() {
+    // Matches the DOS kopenogram (artifacts/ analysis): condition rows hold only
+    // the condition name, a ¬ glyph marks negation, a solid down arrow sits in the
+    // KDYZ row above the JINAK half, and a loop-back up arrow breaks the bottom
+    // border of every DOKUD/OPAKUJ frame. Blue = KDYZ, green = DOKUD/OPAKUJ,
+    // red = primitive calls, black = user command calls.
     panel(10, 10, 309, 417, 15);
     const command = commands.find(c => c.name === selected); if (!command) return;
     ctx.save(); ctx.beginPath(); ctx.rect(14, 14, 301, 409); ctx.clip();
-    const rowHeight = 18;
-    function height(body) { return body.reduce((total, node) => total + (node.type === 'call' ? rowHeight : rowHeight + Math.max(rowHeight, height(node.body), height(node.elseBody || []))), 0); }
-    function draw(body, x, y, width) {
-      body.forEach(node => {
-        const h = node.type === 'call' ? rowHeight : rowHeight + Math.max(rowHeight, height(node.body), height(node.elseBody || []));
-        box(x, y, width, h, node.type === 'call' ? 0 : 1);
-        if (node.type === 'call') text(node.name.slice(0, Math.max(1, Math.floor((width - 8) / 8))), x + 4, y + 5, 4);
-        else {
-          fill(x + 1, y + 1, width - 2, rowHeight - 2, node.type === 'if' ? '#d9ffff' : '#d9efcc');
-          const label = node.type === 'repeat' ? `OPAKUJ ${node.count}` : `${node.type === 'if' ? 'KDYZ' : 'DOKUD'} ${node.negated ? 'NENI' : 'JE'} ${node.condition}`;
-          text(label.slice(0, Math.max(1, Math.floor((width - 6) / 8))), x + 3, y + 5, 1);
-          if (node.type === 'if') {
-            const half = Math.floor(width / 2); draw(node.body, x + 2, y + rowHeight, half - 2); draw(node.elseBody || [], x + half, y + rowHeight, width - half - 2); line(x + half, y + rowHeight, x + half, y + h - 1, 1);
-          } else draw(node.body, x + 7, y + rowHeight, width - 9);
-        }
-        y += h;
-      });
+    const ROW = 16, LOOP = 11;
+    function stackHeight(items) {
+      let total = 0, lastFramed = false;
+      for (const node of items) {
+        const framed = node.type !== 'call';
+        total += framed && lastFramed ? itemHeight(node) - 1 : itemHeight(node);
+        lastFramed = framed;
+      }
+      return total;
     }
-    const total = height(command.body); viewScroll = Math.max(0, Math.min(viewScroll, Math.max(0, total - 360)));
-    const y = 20 - viewScroll; box(18, y, 292, 20, 0); text(command.name, 22, y + 6); draw(command.body, 18, y + 20, 292);
+    function itemHeight(node) {
+      if (node.type === 'call') return ROW;
+      if (node.type === 'if') return ROW + 1 + Math.max(stackHeight(node.body), stackHeight(node.elseBody || [])) + 1;
+      return ROW + 1 + stackHeight(node.body) + LOOP + 1;
+    }
+    function negation(x, y, color) { fill(x, y + 1, 7, 2, color); fill(x, y + 3, 2, 3, color); return x + 11; }
+    function conditionText(node, x, y, limit, color) {
+      const at = node.negated ? negation(x, y, color) : x;
+      text(tw(node.condition).slice(0, Math.max(1, Math.floor((limit - at) / 8))), at, y, color);
+    }
+    function downArrow(x, y, color) { fill(x, y, 7, 1, color); fill(x + 1, y + 1, 5, 1, color); fill(x + 2, y + 2, 3, 1, color); }
+    function drawStack(items, x, y, width, color) {
+      let cursor = y, lastFramed = false;
+      for (const node of items) {
+        const framed = node.type !== 'call';
+        const shared = framed && lastFramed;
+        draw(node, x, cursor - (shared ? 1 : 0), width, color, shared);
+        cursor += shared ? itemHeight(node) - 1 : itemHeight(node);
+        lastFramed = framed;
+      }
+    }
+    function frame(x, y, width, height, color, noTop) {
+      line(x, noTop ? y + 1 : y, x, y + height - 1, color);
+      line(x + width - 1, noTop ? y + 1 : y, x + width - 1, y + height - 1, color);
+      if (!noTop) line(x, y, x + width - 1, y, color);
+      line(x, y + height - 1, x + width - 1, y + height - 1, color);
+    }
+    function draw(node, x, y, width, color, shared = false) {
+      if (node.type === 'call') {
+        text(tw(node.name).slice(0, Math.max(1, Math.floor((width - 8) / 8))), x + 4, y + 4, C.PRIMITIVES.includes(node.name) ? 4 : 0);
+      } else if (node.type === 'if') {
+        const split = x + Math.floor(width * 0.55);
+        const h = ROW + 1 + Math.max(stackHeight(node.body), stackHeight(node.elseBody || [])) + 1;
+        frame(x, y, width, h, 1, shared);
+        conditionText(node, x + 4, y + 4, split - 4, 1);
+        downArrow(split + 5, y + 6, 1);
+        line(x + 1, y + ROW, x + width - 2, y + ROW, 1);
+        line(split, y + 1, split, y + h - 2, 1);
+        drawStack(node.body, x + 4, y + ROW + 1, split - x - 8, 1);
+        drawStack(node.elseBody || [], split + 4, y + ROW + 1, x + width - split - 8, 1);
+      } else {
+        const cx = x + Math.floor(width / 2), yb = y + ROW + stackHeight(node.body) + LOOP + 1;
+        frame(x, y, width, yb - y + 1, 2, shared);
+        if (node.type === 'repeat') text(`${tw('OPAKUJ')} ${node.count}`.slice(0, Math.max(1, Math.floor((width - 10) / 8))), x + 4, y + 4, 2);
+        else conditionText(node, x + 4, y + 4, x + width - 2, 2);
+        line(x + 1, y + ROW, x + width - 2, y + ROW, 2);
+        drawStack(node.body, x + 4, y + ROW + 1, width - 8, 2);
+        fill(cx - 5, yb, 11, 1, 15);
+        line(x + 1, yb, cx - 6, yb, 2); line(cx + 6, yb, x + width - 2, yb, 2);
+        fill(cx - 1, yb - 7, 3, 1, 2); fill(cx - 2, yb - 6, 5, 1, 2); fill(cx - 3, yb - 5, 7, 1, 2);
+        fill(cx - 1, yb - 4, 3, 3, 2); fill(cx - 1, yb + 1, 3, 2, 2);
+      }
+    }
+    const total = 24 + stackHeight(command.body) + 3;
+    viewScroll = Math.max(0, Math.min(viewScroll, Math.max(0, total - 380)));
+    const y = 14 - viewScroll;
+    box(18, y, 292, total, 0);
+    text(command.name.slice(0, 33), 26, y + 4);
+    line(19, y + 17, 309, y + 17);
+    line(19, y + 20, 309, y + 20);
+    drawStack(command.body, 23, y + 24, 282, 0);
     ctx.restore();
   }
   function drawHelp() {
@@ -301,7 +362,7 @@
       [['KROK','step'], ['VLEVOVBOK','turn_left'], ['POLOZ','put'], ['ZVEDNI','pick']].forEach(([name, icon], n) => main(name, name, icon, 358, 10 + n * 55, () => run(name)));
       main('save', tw('ULOZ') + ' (F6)', 'save', 421, 10, openSave); main('load', tw('NACTI') + ' (F7)', 'load', 421, 65, () => openFile(keys.control));
       main('turbo', tw('TURBO') + ' (F8)', 'turbo', 421, 120, toggleTurbo, { disabled: false, active: turbo, toggle: true });
-      main('exit', tw('KONEC'), 'exit', 421, 175, () => { stop(); $('exit-dialog').showModal(); });
+      main('exit', tw('KONEC'), 'exit', 421, 175, () => { stop(); askFinish(); });
     } else if (baseMode === 'learn') {
       main('edit', tw('OPRAV'), 'edit_command', 358, 10, () => chooseAction('edit'));
       main('flowchart', tw('KOPENOGRAM'), 'flowchart', 358, 65, () => chooseAction('flowchart'));
@@ -378,7 +439,20 @@
   }
   function stop(announce = true) {
     const wasRunning = Boolean(execution); execution = null; playing = false; runToken++;
+    clearTimeout(animTimer); animPose = null;
     if (wasRunning) { persist(); input.focus(); if (announce) status('Přerušeno klávesou Esc.'); else render(); }
+  }
+  function startStepAnim() {
+    // One intermediate walking frame between the old and the new cell, shown for
+    // roughly a third of the per-step pacing; the pose differs per direction
+    // (2 = north, 3 = south, 1 = sideways). Fast runs (turbo, Shift) skip it.
+    if (turbo || keys.shift) return;
+    const [dx, dy] = C.DIRECTIONS[world.direction];
+    const pose = dy < 0 ? 'robot_animation_2' : dy > 0 ? 'robot_animation_3' : 'robot_animation_1';
+    const half = Math.min(150, (Number($('speed')?.value) || 300) * 0.35);
+    animPose = { dx, dy, pose, mid: performance.now() + half };
+    clearTimeout(animTimer);
+    animTimer = setTimeout(() => { animPose = null; render(); }, half * 2);
   }
   function startExecution(name) {
     if (draft) return acceptDraft(name);
@@ -395,7 +469,9 @@
           const result = execution.next();
           if (result.done) { execution = null; playing = false; persist(); status('Zadej známý příkaz'); input.focus(); return; }
           if (result.value.type === 'primitive') {
-            lastPrimitive = performance.now(); beep(); render();
+            lastPrimitive = performance.now(); beep();
+            if (result.value.name === 'KROK') startStepAnim();
+            render();
             if (!turbo && !keys.shift) break;
           }
         } while (performance.now() < until);
@@ -409,6 +485,12 @@
     name = C.resolve(name, [...C.PRIMITIVES, ...commands.map(c => c.name)]);
     startExecution(name); if (!execution) return;
     playing = true; status(`Provádím ${tw(name)}`); animate(runToken);
+  }
+  function askFinish() {
+    // KONEC finishes the work: leave fullscreen along with it, and do not re-force it later.
+    $('exit-dialog').showModal();
+    enteredFullscreen = true;
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => { /* Leaving is best effort. */ });
   }
   function togglePlay() {
     if (playing) { playing = false; runToken++; render(); return; }
@@ -497,7 +579,7 @@
       if (commands.some(command => command.name === name)) return selectCommand(name);
       return beginDraft(name);
     }
-    if (name === 'KONEC') { $('exit-dialog').showModal(); return; }
+    if (name === 'KONEC') { askFinish(); return; }
     run(name);
   }
   function paintCell(x, y, erase = false, setValue = null) {

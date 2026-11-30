@@ -8,7 +8,12 @@ The screen scales to fit the window while preserving its 4:3 aspect ratio, keeps
 first click or key press enters fullscreen (like F11) and sends every further key
 to Karel. Every alphanumeric or symbol keystroke lands in the command input,
 wherever the focus is, and focus returns to the input after each executed or
-interrupted command; the city editor keeps its own digit and letter keys. The small **(i)** icon in the bottom-right corner shows technical
+interrupted command; the city editor keeps its own digit and letter keys.
+Browsers require one interaction before a page may enter fullscreen, so
+fullscreen-at-load cannot be triggered by the page itself; for a true
+launch-in-kiosk experience start the browser in its own kiosk mode, for example
+`google-chrome --kiosk index.html` (or `--start-fullscreen` for a closable window).
+The small **(i)** icon in the bottom-right corner shows technical
 information and web-only tools — loading the original sample, a new work, the
 archive download and the animation speed — and any click or key press hides it
 again and returns focus to the app.
@@ -43,7 +48,7 @@ The original executable and supplied example files are retained in the project r
 
 | Mode | Implemented functionality |
 | --- | --- |
-| **PRÁCE / F2** | Move, turn left, put/pick markers, execute dictionary commands, turbo, sound, pause/step/resume, interrupt |
+| **PRÁCE / F2** | Move (with an animated walking pose over the midpoint of each step), turn left, put/pick markers, execute dictionary commands, turbo, sound, pause/resume, interrupt |
 | **UČENÍ / F3** | Guided command construction, undo, recursive calls, nested IF/WHILE/REPEAT, text editing, dependency-aware deletion, structural flowcharts, archive export |
 | **MĚSTO / F4** | 10×12 city, walls, 0–9 markers per cell, pointer/drag and keyboard editing, cursor positioning, clear/load/save |
 | **POMOC / F1** | Help pages, navigated with PgUp/PgDown or the mouse wheel |
@@ -161,5 +166,7 @@ python3 scripts/prepare_web_data.py
 
 The web application is a **functional reconstruction**, not execution of the DOS
 binary and not recovered Pascal source. Bitmap contents are exact; browser text,
-some drawn widgets, sound, timing, and flowchart layout are reconstructed. See the
+some drawn widgets, sound, and timing are reconstructed, while the kopenogram
+layout follows the original program's flowchart conventions (see
+`analysis/kopenograms.png`). See the
 analysis notes for the explicit compatibility boundaries.
