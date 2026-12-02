@@ -8,6 +8,20 @@
   const RESERVED = [...PRIMITIVES, ...Object.keys(CONDITIONS), 'PRIKAZ', 'ZNAMENA', 'KDYZ', 'DOKUD', 'OPAKUJ', 'KRAT', 'JE', 'NENI', 'JINAK', 'KONEC', 'OPRAV', 'CHYBA', 'ARCHIV', 'KOPENOGRAM', 'ULOZ', 'NACTI', 'PRIPOJ', 'TURBO', 'ZVUK', 'NOVE'];
   class KarelError extends Error { constructor(message) { super(message); this.name = 'KarelError'; } }
   const fail = message => { throw new KarelError(message); };
+  /* Karel has a personality: runtime failures rotate through these variants
+     (canonical Czech first). The pick goes through the same injected random as
+     NAHODA, so tests stay deterministic; the browser rotates randomly. */
+  const KAREL_VARIANTS = {
+    wall: ['Narazil jsem.', 'Bum to bolí.', 'Au, tady je zeď.', 'Naběhl jsem do zdi.', 'To tam neprojdu.'],
+    walled: ['Karel je zazděn.', 'Stojím ve zdi, to nejde.', 'Pod nohama mám zeď.'],
+    nothing: ['Není co zvednout.', 'Tady žádná značka neleží.', 'Zvedat není nic.', 'Vzduch zvednout neumím.'],
+    full: ['Více značek položit nemohu.', 'V rukou už nic neunesu.', 'Tady už je plno.', 'Devět značek je dost.'],
+    deep: ['Už mě to nebaví, příště to nedělej.', 'Tohle se bude opakovat donekonečna.', 'Opakuje se to, opakuje se to.', 'Pořád stejné, znovu a znovu.'],
+  };
+  const variant = (key, input = {}) => {
+    const list = KAREL_VARIANTS[key];
+    return list[Math.floor(((input && input.random) || Math.random)() * list.length)];
+  };
   const normalize = text => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
   const clone = value => JSON.parse(JSON.stringify(value));
   const index = (x, y) => x * HEIGHT + y;
@@ -41,19 +55,19 @@
     }
     return negated ? !result : result;
   }
-  function primitive(world, name) {
+  function primitive(world, name, input = {}) {
     const pos = index(world.x, world.y);
-    if (world.cells[pos] === WALL) fail('Karel je zazděn.');
+    if (world.cells[pos] === WALL) fail(variant('walled', input));
     switch (name) {
       case 'KROK':
-        if (isWall(world, ...front(world))) fail('Narazil jsem.');
+        if (isWall(world, ...front(world))) fail(variant('wall', input));
         [world.x, world.y] = front(world); break;
       case 'VLEVOVBOK': world.direction = (world.direction + 1) % 4; break;
       case 'POLOZ':
-        if (world.cells[pos] >= 9) fail('Více značek položit nemohu.');
+        if (world.cells[pos] >= 9) fail(variant('full', input));
         world.cells[pos]++; break;
       case 'ZVEDNI':
-        if (!world.cells[pos]) fail('Není co zvednout.');
+        if (!world.cells[pos]) fail(variant('nothing', input));
         world.cells[pos]--; break;
       default: fail(`Neznámý příkaz: ${name}`);
     }
@@ -270,7 +284,7 @@
     const stack = [{ kind: 'sequence', body: [{ type: 'call', name }], position: 0, remaining: 1 }];
     const push = body => stack.push({ kind: 'sequence', body, position: 0, remaining: 1 });
     while (stack.length) {
-      if (stack.length >= 1280) fail('Příliš hluboké vnoření (1280 rámců).');
+      if (stack.length >= 1280) fail(variant('deep', input));
       const frame = stack[stack.length - 1];
       if (frame.kind === 'while') {
         const yes = condition(world, frame.node.condition, frame.node.negated, input);
@@ -286,7 +300,7 @@
       }
       const node = frame.body[frame.position++];
       if (node.type === 'call') {
-        if (PRIMITIVES.includes(node.name)) { primitive(world, node.name); yield { type: 'primitive', name: node.name }; }
+        if (PRIMITIVES.includes(node.name)) { primitive(world, node.name, input); yield { type: 'primitive', name: node.name }; }
         else { push(dictionary.get(node.name)); yield { type: 'control', name: node.name }; }
       } else if (node.type === 'repeat') {
         stack.push({ kind: 'sequence', body: node.body, position: 0, remaining: node.count });
@@ -299,7 +313,7 @@
   }
   const api = { WIDTH, HEIGHT, WALL, PRIMITIVES, CONDITIONS, DIRECTIONS, RESERVED, KarelError, normalize, clone,
     index, createWorld, validateWorld, front, isWall, condition, primitive, validName, resolve, references,
-    validateCommands, parseSource, formatBody, formatCommand, formatSource, decodeMes, encodeMes, decodeKar, encodeKar, execute };
+    validateCommands, parseSource, formatBody, formatCommand, formatSource, decodeMes, encodeMes, decodeKar, encodeKar, execute, KAREL_VARIANTS, variant };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KarelCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

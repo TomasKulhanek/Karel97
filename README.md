@@ -15,8 +15,8 @@ launch-in-kiosk experience start the browser in its own kiosk mode, for example
 `google-chrome --kiosk index.html` (or `--start-fullscreen` for a closable window).
 The small **(i)** icon in the bottom-right corner shows technical
 information and web-only tools — loading the original sample, a new work, the
-archive download and the animation speed — and any click or key press hides it
-again and returns focus to the app.
+archive download, the animation speed and a voice test with its diagnosis —
+and any click or key press hides it again and returns focus to the app.
 
 For HTTP hosting, upload this directory to any static host, or run:
 
@@ -48,7 +48,7 @@ The original executable and supplied example files are retained in the project r
 
 | Mode | Implemented functionality |
 | --- | --- |
-| **PRÁCE / F2** | Move (with an animated walking pose over the midpoint of each step), turn left, put/pick markers, execute dictionary commands, turbo, sound, pause/resume, interrupt |
+| **PRÁCE / F2** | Move (with an animated walking pose over the midpoint of each step), turn left, put/pick markers, execute dictionary commands, turbo, sound — with spoken commands and read-out errors (F9), pause/resume, interrupt |
 | **UČENÍ / F3** | Guided command construction, undo, recursive calls, nested IF/WHILE/REPEAT, text editing, dependency-aware deletion, structural flowcharts, archive export |
 | **MĚSTO / F4** | 10×12 city, walls, 0–9 markers per cell, pointer/drag and keyboard editing, cursor positioning, clear/load/save |
 | **POMOC / F1** | Help pages, navigated with PgUp/PgDown or the mouse wheel |

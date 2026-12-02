@@ -193,6 +193,55 @@ with sync_playwright() as playwright:
     page.locator('#info-button').click()
     print('PASS English localization: command input, guided teaching, editor round-trip and back to Czech')
 
+    # Speech synthesis: with the sound flag on, the executed command and errors are spoken,
+    # and the classic step beeper is silenced as soon as a voice exists (it stays the
+    # fallback on systems without voices, like Brave).
+    page.evaluate("""
+      window.__spoken = []; window.__beeps = 0; window.__voices = [];
+      window.speechSynthesis.cancel = () => {};
+      window.speechSynthesis.speak = u => { if (u && u.text) window.__spoken.push(u.text); };
+      window.speechSynthesis.getVoices = () => window.__voices;
+      window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+      window.AudioContext = function () {
+        return { destination: {}, currentTime: 0,
+          createOscillator: () => ({ type: 'square', frequency: { value: 0 }, connect() {}, start() {}, stop() {} }),
+          createGain: () => { window.__beeps++; return { gain: { value: 0 }, connect() {} } } };
+      };
+    """)
+    click('mode-city')
+    page.locator('#screen').press('n')
+    click('mode-work')  # fresh empty city: Karel at (0,11) facing east, immune to earlier turns
+    command('ZVUK')
+    command('KROK')
+    page.wait_for_function('window.__spoken.length > 0')
+    assert page.evaluate('window.__spoken[0]') == 'KROK'
+    expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz')  # the run finished
+    beeps = page.evaluate('window.__beeps')
+    assert beeps >= 1                                    # no voices yet: the beeper stays
+    page.evaluate("window.__voices = [{ lang: 'cs-CZ', name: 'FAKE' }]; window.speechSynthesis.onvoiceschanged && window.speechSynthesis.onvoiceschanged();")
+    command('KROK')
+    expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz')
+    assert page.evaluate('window.__beeps') == beeps       # a voice silences the step beeper
+    assert page.evaluate('window.__spoken[1]') == 'KROK'  # and the voice announces the command
+    command('NEEXISTUJE')
+    expect(page.locator('#accessible-status')).to_have_text('Neznámý příkaz: NEEXISTUJE')
+    assert page.evaluate("window.__spoken[2].indexOf('Neznámý') === 0")
+    command('ZVUK')  # sound off silences further execution
+    expect(page.locator('#accessible-status')).to_have_text('Zvuk vypnutý.')
+    command('VLEVOVBOK')
+    expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz')
+    assert page.evaluate('window.__spoken.length') == 3
+    print('PASS speech synthesis: spoken command and error while the sound flag is on')
+
+    # Voice diagnostics live in the i panel and work without the sound flag.
+    page.locator('#info-button').click()
+    expect(page.locator('#speech-test')).to_be_visible()
+    page.locator('#speech-test').click()
+    report = page.locator('#speech-state').text_content().lower()
+    assert 'hlasy' in report, report   # headless Chrome: the no-voices diagnosis; with system voices: the count
+    page.locator('#info-button').click()
+    print('PASS voice test in the i panel reports speechSynthesis availability')
+
     page.set_viewport_size({'width': 390, 'height': 844})
     page.screenshot(path=str(OUTPUT / 'web-mobile.png'), full_page=True)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -204,6 +253,6 @@ with sync_playwright() as playwright:
         'checks': ['artwork', 'movement', 'city editing', 'DOS imports', 'i-panel sample',
                    'recursive sample', 'guided teaching', 'undo', 'flowchart', 'source validation',
                    'run/pause/stop', 'DOS exports', 'persistence', 'infinite-loop cancellation',
-                   'help', 'english localization', 'mobile'],
+                   'help', 'english localization', 'speech synthesis', 'mobile'],
         'browser_errors': errors,
     }, indent=2) + '\n')

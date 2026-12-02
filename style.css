@@ -31,6 +31,7 @@ kbd { border: 1px solid #687365; border-bottom-width: 2px; border-radius: 3px; p
 .tools button:hover:not(:disabled) { background: #414e3e; }
 .speed { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 11px; }
 .speed input { width: 90px; accent-color: var(--green); direction: rtl; }
+.speech-state { color: var(--muted); font-size: 11px; }
 dialog { width: min(740px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; padding: 25px; background: #29322d; color: var(--ink); border: 1px solid #63705f; border-radius: 8px; box-shadow: 0 24px 90px #0008; }
 dialog::backdrop { background: #0d1716bf; }
 dialog h2 { margin: 0; font-size: 20px; }

@@ -21,11 +21,11 @@
   phrases: {},
   /* The five help pages shown in the POMOC mode. */
   help: [
-    ['Karel je v rezimu Prace:', 'KROK     krok ve smeru sipky\nVLEVOVBOK otoceni vlevo\nPOLOZ    polozi jednu znacku\nZVEDNI   zvedne jednu znacku\n\nULOZ     stahne slovnik KAR\nNACTI    otevre slovnik KAR\nPRIPOJ   pripoji dalsi slovnik\nTURBO F8 vyssi rychlost\nZVUK  F9 zapne/vypne zvuk\n\nPrikazy lze zadavat mysi nebo\nnapsanim a stiskem Enter.\nZkratka KR. znamena KROK.\n\nShift zrychluje vykonavani.\nEsc prerusi bezici prikaz.\nSlovnik vpravo je abecedni.'],
+    ['Karel je v rezimu Prace:', 'KROK     krok ve smeru sipky\nVLEVOVBOK otoceni vlevo\nPOLOZ    polozi jednu znacku\nZVEDNI   zvedne jednu znacku\n\nULOZ     stahne slovnik KAR\nNACTI    otevre slovnik KAR\nPRIPOJ   pripoji dalsi slovnik\nTURBO F8 vyssi rychlost\nZVUK  F9 zapne/vypne zvuk a hlas\n\nPrikazy lze zadavat mysi nebo\nnapsanim a stiskem Enter.\nZkratka KR. znamena KROK.\n\nShift zrychluje vykonavani.\nEsc prerusi bezici prikaz.\nSlovnik vpravo je abecedni.'],
     ['Karel je v rezimu Uceni:', 'Napis nove jmeno prikazu.\nSkladej jej tlacitky nebo\npomoci prikazoveho radku.\n\nOPRAV     textovy editor\nKOPENOGRAM graficky zapis\nCHYBA     smazani prikazu\nARCHIV    zaznam zmen\n\nOPAKUJ 1 az 255 KRAT\nKDYZ JE/NENI podminka\nDOKUD JE/NENI podminka\n\nKONEC uzavira blok. U KDYZ\nprvni KONEC zacne JINAK.\nDruhy ukonci celou podminku.\nPosledni KONEC ulozi prikaz.\nCHYBA vraci posledni vlozeni.\n\nPrikaz muze volat sam sebe.'],
     ['Karel je v rezimu Mesto:', 'Mesto ma 10 x 12 policek.\nNa policku je zed nebo\n0 az 9 znacek.\n\nVyber nastroj a kresli mysi.\nPrave tlacitko maze.\n\nSipky    posun kurzoru\nZ        zed\nX        smazat\nP        poloz znacku\nU        zvedni znacku\n0 az 9   nastav pocet\nN        nove prazdne mesto\n\nULOZ / F6 stahne mesto MES.\nNACTI / F7 nacte mesto MES.\n\nPo prepnuti do Prace stoji\nKarel na pozici kurzoru.'],
     ['Podminky:', 'ZED      zed pred Karlem\nZNACKA   alespon jedna znacka\nPLNO     devet znacek\nSEVER    smer nahoru\nVYCHOD   smer doprava\nZAPAD    smer doleva\nJIH      smer dolu\nNAHODA   nahodne ano/ne (1:1)\nSTISKNUTO drzis klavesu Ctrl\n\nJE podminku testuje primo.\nNENI podminku obraci.\n\nDOKUD podminku testuje pred\nkazdym opakovanim.\n\nDo zdi ani ven z mesta\nKarel vstoupit nemuze.'],
-    ['Karel 97 v prohlizeci:', 'HTML + JavaScript + CSS.\nBez instalace a bez serveru.\n\n45 bitmap pochazi primo\nz puvodniho KAREL.EXE.\n\nPodporovane soubory:\nMES - puvodni mesta\nKAR - puvodni slovniky\nTXT - textovy zapis prikazu\n\nPrace se uklada automaticky\nv tomto prohlizeci.\nULOZ vytvori prenosny soubor.\n\nPuvodni program:\nTomas Kulhanek, 1997\n\nStranky pomoci: PgUp/PgDown.'],
+    ['Karel 97 v prohlizeci:', 'HTML + JavaScript + CSS.\nBez instalace a bez serveru.\n\n45 bitmap pochazi primo\nz puvodniho KAREL.EXE.\n\nPodporovane soubory:\nMES - puvodni mesta\nKAR - puvodni slovniky\nTXT - textovy zapis prikazu\n\nPrace se uklada automaticky\nv tomto prohlizeci.\nULOZ vytvori prenosny soubor.\n\nPuvodni programy:\nTomas Kulhanek, 1997\nMartin Javorek, 1996\nJaroslav Kroczek, 1996\n\nStranky pomoci: PgUp/PgDown.'],
   ],
   /* Text of the HTML chrome outside the canvas (the i panel and dialogs).
      Applied to elements with data-i18n / data-i18n-aria attributes. */
@@ -47,12 +47,13 @@
     archiveExport: 'Stáhnout archiv',
     speed: 'Rychlost',
     speedAria: 'Rychlost animace',
+    speechTest: 'Otestovat hlas',
     keysPrefix: 'Klávesy:',
     kModes: ' režimy ·',
     kSave: ' uložit ·',
     kLoad: ' načíst (Ctrl připojí) ·',
     kTurbo: ' turbo ·',
-    kSound: ' zvuk ·',
+    kSound: ' zvuk a hlas ·',
     kSpaceName: 'mezerník',
     kRun: ' spustit a pauza ·',
     kStop: ' přerušit ·',

@@ -26,12 +26,22 @@ test('movement, counterclockwise orientation, walls, and marker limits', () => {
   C.primitive(world, 'VLEVOVBOK'); assert.equal(world.direction, 1);
   C.primitive(world, 'KROK'); assert.equal(world.y, 10);
   world.cells[C.index(1, 9)] = 255;
-  assert.throws(() => C.primitive(world, 'KROK'), /Narazil/);
+  assert.throws(() => C.primitive(world, 'KROK', { random: () => 0 }), /Narazil/);
   assert.equal(world.y, 10);
   for (let n = 0; n < 9; n++) C.primitive(world, 'POLOZ');
-  assert.throws(() => C.primitive(world, 'POLOZ'));
+  assert.throws(() => C.primitive(world, 'POLOZ', { random: () => 0 }));
   for (let n = 0; n < 9; n++) C.primitive(world, 'ZVEDNI');
-  assert.throws(() => C.primitive(world, 'ZVEDNI'), /zvednout/);
+  assert.throws(() => C.primitive(world, 'ZVEDNI', { random: () => 0 }), /zvednout/);
+});
+test('runtime Karel errors rotate through every variant of their kind', () => {
+  const seen = new Set();
+  for (let n = 0; n < 500; n++) {
+    const world = C.createWorld();
+    world.cells[C.index(1, 11)] = C.WALL;
+    try { C.primitive(world, 'KROK'); } catch (error) { seen.add(error.message); }
+  }
+  assert.deepEqual([...seen].sort(), [...C.KAREL_VARIANTS.wall].sort());
+  assert.equal(C.variant('deep', { random: () => 0 }), 'Už mě to nebaví, příště to nedělej.');
 });
 test('conditions and negation, including Ctrl and randomness', () => {
   const world = C.createWorld();
@@ -92,7 +102,7 @@ test('infinite control-only loops yield so the browser can cancel them', () => {
 });
 test('recursive calls are bounded without a JavaScript call-stack overflow', () => {
   const commands = C.parseSource('PRIKAZ REKURZE REKURZE KONEC');
-  assert.throws(() => run(C.createWorld(), commands, 'REKURZE'), /1280/);
+  assert.throws(() => run(C.createWorld(), commands, 'REKURZE'), /(?:1280|nebaví|opakuje)/);
 });
 test('source validation rejects partial blocks, bad counts and unresolved calls', () => {
   assert.throws(() => C.parseSource('PRIKAZ TEST OPAKUJ 256 KROK KONEC KONEC'), /255/);

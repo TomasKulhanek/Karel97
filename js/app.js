@@ -69,7 +69,7 @@
     document.documentElement.lang = lang === 'cz' ? 'cs' : lang;
     document.title = locale.gui.title;
     $('langs').querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item.dataset.lang === lang)));
-    applyDom(); emitMessage();
+    applyDom(); emitMessage(); speechLine();
   }
   lang = storedLang();
   const COLORS = ['#000000', '#0000ad', '#00aa00', '#00aaad', '#de1410', '#ad00ad', '#ad5500', '#d6cbb5', '#525552', '#5255ff', '#52ff52', '#52ffff', '#ff5552', '#ff55ff', '#ffff52', '#ffffff'];
@@ -82,7 +82,7 @@
   let draft = null, dictionaryAction = '', view = 'source', helpPage = 0, viewScroll = 0;
   let execution = null, playing = false, runToken = 0, pressed = '', pointerCell = '', drawing = false;
   let saveTimer, saveKind = 'kar', appendImport = false, audio;
-  let animPose = null, animTimer;
+  let animPose = null, animTimer, voice = null, voiceReady = null, sayName = '';
   const archiveEntries = [], keys = { control: false, shift: false };
 
   function status(text, error = false) {
@@ -109,7 +109,7 @@
       }
     } catch { /* A fresh world remains available if storage is absent or invalid. */ }
   }
-  function guarded(action) { try { action(); } catch (error) { status(error.message, true); } }
+  function guarded(action) { try { action(); } catch (error) { status(error.message, true); if (mode === 'work') speak(tr(error.message)); } }
   async function loadImages() {
     const entries = O.images.map(name => [name, `assets/icons/${name}.png`]);
     entries.push(['robot_body_keyed', 'assets/sprites/robot_body.png'], ['robot_animation_1_keyed', 'assets/sprites/robot_animation_1.png'], ['robot_animation_2_keyed', 'assets/sprites/robot_animation_2.png'], ['robot_animation_3_keyed', 'assets/sprites/robot_animation_3.png'], ['city_cursor_keyed', 'assets/sprites/city_cursor.png'], ['title_logo', 'assets/canvas/title_logo.png']);
@@ -428,8 +428,60 @@
   }
   function toggleTurbo() { turbo = !turbo; persist(); render(); }
   function toggleArchive() { archive = !archive; persist(); status(archive ? 'Archiv zapnutý. Změny se zaznamenají.' : 'Archiv vypnutý.'); }
+  function voiceUsable() {
+    if (voiceReady === null) voiceReady = Boolean(window.speechSynthesis && window.speechSynthesis.getVoices().length);
+    return voiceReady;
+  }
+  function speak(text) {
+    // Talks through the Web Speech API when the sound flag is on; degrades to a
+    // no-op when voices or the API are unavailable (file:// needs no network).
+    if (!sound || !text || !window.speechSynthesis) return;
+    try {
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      const picked = voiceFor();
+      const utterance = new SpeechSynthesisUtterance(text);
+      if (picked) utterance.voice = picked;
+      utterance.lang = lang === 'cz' ? 'cs-CZ' : 'en-US';
+      synth.speak(utterance);
+    } catch { /* Voice is optional. */ }
+  }
+  function voiceFor() {
+    if (!window.speechSynthesis) return null;
+    if (!voice) voice = window.speechSynthesis.getVoices().find(item => item.lang.toLowerCase().startsWith(lang === 'cz' ? 'cs' : 'en')) || null;
+    return voice;
+  }
+  function speechReport() {
+    if (!window.speechSynthesis) return tr('Syntéza řeči v prohlížeči chybí.');
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices.length) return tr('Žádné hlasy v prohlížeči. Nainstalujte hlas v nastavení operačního systému.');
+    const matching = voiceFor();
+    if (!matching) return `${tr(`Hlas pro jazyk ${lang === 'cz' ? 'cs' : 'en'} chybí.`)} ${tr(`Dostupné hlasy: ${voices.length}`)}`;
+    return `${tr(`Dostupné hlasy: ${voices.length}`)} · ${matching.name} (${matching.lang})`;
+  }
+  function speechLine() {
+    const element = $('speech-state');
+    if (element) element.textContent = speechReport();
+  }
+  function speakSample() {
+    // Diagnostics: speaks a sample regardless of the sound flag and reports what
+    // the browser actually provides (Brave ships no voices by default).
+    speechLine();
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    synth.cancel();
+    const voices = synth.getVoices();
+    if (!voices.length) return;
+    const utterance = new SpeechSynthesisUtterance(tr('Zvuk Karla 97 funguje.'));
+    const picked = voiceFor() || voices[0];
+    if (picked) utterance.voice = picked;
+    utterance.lang = lang === 'cz' ? 'cs-CZ' : 'en-US';
+    synth.speak(utterance);
+  }
   function beep() {
-    if (!sound) return;
+    // Classic robot tick from the DOS original. Where speech is available the
+    // voice carries the feedback, so the beeper stays the no-voice fallback only.
+    if (!sound || voiceUsable()) return;
     try {
       audio ||= new (window.AudioContext || window.webkitAudioContext)();
       const oscillator = audio.createOscillator(), gain = audio.createGain();
@@ -437,8 +489,13 @@
       oscillator.connect(gain); gain.connect(audio.destination); oscillator.start(); oscillator.stop(audio.currentTime + .035);
     } catch { /* Audio is optional. */ }
   }
+  function toggleSound() {
+    sound = !sound; persist();
+    if (!sound && window.speechSynthesis) speechSynthesis.cancel();
+    status(sound ? 'Zvuk zapnutý.' : 'Zvuk vypnutý.');
+  }
   function stop(announce = true) {
-    const wasRunning = Boolean(execution); execution = null; playing = false; runToken++;
+    const wasRunning = Boolean(execution); execution = null; playing = false; runToken++; sayName = '';
     clearTimeout(animTimer); animPose = null;
     if (wasRunning) { persist(); input.focus(); if (announce) status('Přerušeno klávesou Esc.'); else render(); }
   }
@@ -458,7 +515,7 @@
     if (draft) return acceptDraft(name);
     if (mode !== 'work') switchMode('work');
     stop(false); selected = C.PRIMITIVES.includes(name) ? selected : name;
-    execution = C.execute(world, commands, name, keys); view = 'source';
+    execution = C.execute(world, commands, name, keys); view = 'source'; sayName = tw(name);
   }
   async function animate(token) {
     let lastPrimitive = performance.now();
@@ -467,6 +524,9 @@
       try {
         do {
           const result = execution.next();
+          // The command name is spoken only after the generator accepts it, so an
+          // invalid command is announced by its error message alone.
+          if (sayName) { speak(sayName); sayName = ''; }
           if (result.done) { execution = null; playing = false; persist(); status('Zadej známý příkaz'); input.focus(); return; }
           if (result.value.type === 'primitive') {
             lastPrimitive = performance.now(); beep();
@@ -475,7 +535,7 @@
             if (!turbo && !keys.shift) break;
           }
         } while (performance.now() < until);
-      } catch (error) { stop(false); status(error.message, true); return; }
+      } catch (error) { stop(false); speak(tr(error.message)); status(error.message, true); return; }
       const delay = turbo || keys.shift ? 0 : Math.max(0, (Number($('speed')?.value) || 300) - (performance.now() - lastPrimitive));
       await new Promise(resolve => setTimeout(resolve, delay));
     }
@@ -570,7 +630,7 @@
     if (name === 'ULOZ') return openSave();
     if (name === 'NACTI' || name === 'PRIPOJ') return openFile(name === 'PRIPOJ');
     if (name === 'TURBO') return toggleTurbo();
-    if (name === 'ZVUK') { sound = !sound; persist(); status(sound ? 'Zvuk zapnutý.' : 'Zvuk vypnutý.'); return; }
+    if (name === 'ZVUK') { toggleSound(); return; }
     if (mode === 'learn') {
       if (name === 'OPRAV') return chooseAction('edit');
       if (name === 'KOPENOGRAM') return chooseAction('flowchart');
@@ -673,7 +733,7 @@
     if (event.key === 'F6') { event.preventDefault(); openSave(); return; }
     if (event.key === 'F7') { event.preventDefault(); openFile(event.ctrlKey); return; }
     if (event.key === 'F8') { event.preventDefault(); toggleTurbo(); return; }
-    if (event.key === 'F9') { event.preventDefault(); sound = !sound; persist(); status(sound ? 'Zvuk zapnutý.' : 'Zvuk vypnutý.'); return; }
+    if (event.key === 'F9') { event.preventDefault(); toggleSound(); return; }
     if (event.key === 'Escape') { event.preventDefault(); if (execution) stop(); else if (draft?.pending) { draft.pending = null; status('Zadej známý příkaz'); } else input.value = ''; return; }
     if (event.key === ' ' && event.target !== input && !event.target.classList.contains('screen-control')) { event.preventDefault(); if (mode !== 'city') togglePlay(); return; }
     if (mode === 'help' && ['PageUp','PageDown'].includes(event.key)) { event.preventDefault(); helpPage = (helpPage + (event.key === 'PageDown' ? 1 : -1) + locale.help.length) % locale.help.length; render(); return; }
@@ -702,7 +762,7 @@
   document.addEventListener('keyup', event => { keys.control = event.ctrlKey; keys.shift = event.shiftKey; });
   window.addEventListener('blur', () => { keys.control = false; keys.shift = false; });
   function refocusApp() { const target = mode === 'city' || mode === 'help' || execution ? screen : input; target.focus(); }
-  function showInfo(show) { infoPanel.hidden = !show; infoButton.setAttribute('aria-expanded', String(show)); }
+  function showInfo(show) { infoPanel.hidden = !show; infoButton.setAttribute('aria-expanded', String(show)); if (show) speechLine(); }
   function hideInfo(refocus = true) { if (infoPanel.hidden) return; showInfo(false); if (refocus) refocusApp(); }
   let enteredFullscreen = false;
   function tryFullscreen() {
@@ -724,6 +784,7 @@
   document.addEventListener('fullscreenchange', () => { resize(); refocusApp(); });
   $('sample-button').onclick = () => { guarded(useExamples); hideInfo(); };
   $('archive-export').onclick = () => { download(archiveEntries.join('\n\n'), 'ARCHIV.TXT', 'text/plain;charset=utf-8'); hideInfo(); };
+  $('speech-test').onclick = () => speakSample();
   $('reset-button').onclick = () => { stop(false); draft = null; commands = []; world = C.createWorld(); selected = ''; mode = 'work'; cursor = { x: 0, y: 11 }; persist(); status('Nová práce.'); hideInfo(); };
   document.querySelectorAll('[data-close]').forEach(button => button.onclick = () => $(button.dataset.close).close());
   $('editor-form').addEventListener('submit', event => {
@@ -770,6 +831,7 @@
     locale = LANGS[lang]; buildLangs(); applyDom();
     document.documentElement.lang = lang === 'cz' ? 'cs' : lang;
     document.title = locale.gui.title;
+    if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = () => { voice = null; voiceReady = null; speechLine(); };
     restore(); await loadImages(); resize(); status('Zadej známý příkaz'); input.focus(); tryFullscreen();
   } catch (error) { $('accessible-status').textContent = tr(`Grafiku se nepodařilo načíst: ${tr(error.message)}`); }
 })();
