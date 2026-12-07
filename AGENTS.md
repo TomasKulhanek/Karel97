@@ -1,72 +1,47 @@
 # AGENTS.md
 
-`CLAUDE.md` duplicates this guidance — keep the two files in sync. `REVERSE_ENGINEERING.md` is the authoritative spec for binary layout, opcodes, condition codes, and fidelity boundaries. Read it before changing codecs or interpreter semantics.
-
-## What this is
-
-A static browser reconstruction of the 1997 DOS teaching program Karel 97 (`KAREL.EXE`), plus Python/Node tooling that recovered its bitmaps and file formats. Functional reimplementation, not emulation or decompilation. UI keeps original Czech labels and a 640×480 logical canvas.
-
-**No build step, no npm dependencies, no ES modules, no `fetch()` of local files, no network.** The app must keep running by opening `index.html` directly from disk (`file://`). That is why example bytes and glyphs are inlined into `js/original-data.js` and images load via `new Image()`.
-
-## Commands
-
-```sh
-npm test                                        # node --test tests/core.test.js (12 tests, no deps)
-node --test --test-name-pattern="SBIREJ" tests/core.test.js   # single test by name
-python3 tests/browser.py                        # Playwright E2E on file://index.html; needs `pip install playwright`
-CHROME_PATH=/path/to/chrome python3 tests/browser.py          # default: /usr/bin/google-chrome
-npm run serve                                   # optional http.server for hosting; not needed for dev
-node scripts/kar.js decode VZOR.KAR             # .KAR bytecode -> readable source
-node scripts/kar.js encode in.txt OUT.KAR       # source -> DOS-compatible .KAR
-```
-
-`tests/browser.py` writes screenshots and `browser-verification.json` to `artifacts/`.
-`examples/VZOR.txt` holds all nine recovered example definitions — sample input for `encode`.
-
-Regenerating graphics (needs Pillow) — run in this order:
-
-```sh
-python3 scripts/extract_assets.py                     # KAREL.EXE image bank -> assets/{raw,icons,bmp,sprites}, manifest.json
-python3 scripts/extract_canvas.py assets/screenshots  # pixel-match buttons -> assets/canvas, canvas-manifest.json
-python3 scripts/prepare_web_data.py                   # regenerate js/original-data.js
-```
-
-Never hand-edit `js/original-data.js` — it is generated.
+Static browser reconstruction of the 1997 DOS teaching program Karel 97 (`KAREL.EXE`, kept in the repo root with `KAREL.MES` and `VZOR.KAR`), plus the Python/Node tooling that recovered its bitmaps and file formats. It is a functional reimplementation, not emulation or decompilation.
 
 ## Architecture
 
-Three scripts plus the locale files, loaded with `defer` in `index.html`, in this order — `js/core.js`, `js/original-data.js`, `locales/cz.js`, `locales/en.js`, `js/app.js`:
+- `js/core.js`: pure model: 10×12 world (`255` = wall, 0–9 markers, start `(0,11)` facing east), source parser/formatter, MES/KAR codecs, and the `C.execute()` generator interpreter. Commands are `{name, body}` ASTs with `call`, `repeat` (1–255), `if` (`condition`, `negated`, `body`, `elseBody`), and `while` nodes; names go through `C.normalize` and must avoid `RESERVED`.
+- `js/app.js`: all UI: canvas rendering from `assets/icons/` and `assets/sprites/`, the four modes (POMOC/F1, PRÁCE/F2, UČENÍ/F3, MĚSTO/F4), guided teaching, import/export, persistence, speech, and the localization edge.
+- `locales/*.js`: JSON-shaped JS (`words`, `phrases`, `help`, `gui`) registered on `window.KarelLocales`, since `.json` cannot be fetched on `file://`.
 
-- `js/core.js` — pure model, **no browser APIs**. UMD-style: `module.exports` under Node (tests, `scripts/kar.js`), `window.KarelCore` in the browser. World model (10×12 cells, `index = x*12 + y` column-major, `255` = wall, 0–9 markers), parser, formatter, MES/KAR codecs, interpreter.
-- `js/original-data.js` — generated, sets `window.KarelOriginal`.
-- `js/app.js` — all UI: canvas rendering from `assets/icons/` + `assets/sprites/`, DOM button overlays, the four modes (POMOC/F1, PRÁCE/F2, UČENÍ/F3, MĚSTO/F4), guided teaching, file import/export, and localStorage under key `karel97.web.v1` (chosen language under `karel97.lang`).
+## Run and verify
 
-### Localization
+- `index.html` must run offline from `file://`: no build step, npm dependencies, ES modules, or local `fetch()`. HTTP hosting (`npm run serve`) is optional and does not verify this constraint.
+- The deferred script order is `js/core.js` → generated `js/original-data.js` → `locales/*.js` (explicit tags) → `js/app.js`. Keep `core.js` browser-free: it exports `window.KarelCore` in the browser and CommonJS for the tests and KAR CLI.
 
-`core.js` is the **canonical, Czech data layer** — vocabulary (`PRIMITIVES`/`CONDITIONS`/`RESERVED`), AST names, thrown errors, and persisted state are never translated. `app.js` translates only at the edges: `tw()` maps words for labels/aria, `tr()` maps sentences (locales use `{0}` templates for interpolated names), `tc()` maps typed input and editor source back to canonical and expands dot-shortcuts against the current language, `applyDom()` fills `[data-i18n]`/`[data-i18n-aria]`. Locale files are JSON-shaped JS (true `.json` cannot be `fetch()`-ed on `file://`): `words` (canonical→display), `phrases`, `help` (five pages), `gui`. The (i)-panel language row is built from `Object.keys(KarelLocales)`; adding a language = copy `cz.js`, translate values, add one `<script>` tag. Never translate user command names; documented caveat: a command name must not spell a keyword of the active language.
+```sh
+npm test                                                    # built-in Node test runner; no install
+node --test --test-name-pattern="SBIREJ" tests/core.test.js   # focused test
+python3 -m pip install playwright
+python3 tests/browser.py                                    # file:// end-to-end; no server
+```
 
-### Kopenogram (flowchart view)
+- Browser tests default to `/usr/bin/google-chrome`; set `CHROME_PATH` to the Chrome executable on other systems. They overwrite tracked screenshots and `artifacts/browser-verification.json`; generated `artifacts/browser-export.*` files are ignored.
+- For codec checks, use `node scripts/kar.js decode VZOR.KAR` or `node scripts/kar.js encode examples/VZOR.txt OUT.KAR`. Model tests read the original root `KAREL.MES` and `VZOR.KAR`, not the generated browser data.
 
-`drawFlowchart` mirrors the DOS rendering (user-captured evidence: `analysis/kopenograms.png`): header box with a double separator; condition rows hold **only the condition name** (never KDYZ/DOKUD/JE/NENI words); negation is a `¬` glyph; KDYZ frames are **blue** with a solid ▼ in the top-right cell above the JINAK half; DOKUD/OPAKUJ frames are **green** with a loop-back up-arrow breaking the bottom border; call rows are plain text stacked **without divider lines**, and consecutive framed nodes share a single border line — primitive calls red, user command calls black. `drawSource` listing colors follow the same DOS evidence (PRIKAZ/DOKUD/OPAKUJ green, KDYZ/KONEC blue, primitives red).
+## Generated assets
 
-### Interpreter
+For a full refresh, install Pillow and run from the repo root in this order. The crop script uses the first script's bitmaps and the checked-in 640×480 DOSBox screenshots; the last script reads `assets/manifest.json`. Do not hand-edit `js/original-data.js` (inlined examples, glyphs, and image names).
 
-`C.execute(world, commands, name, input)` is a **generator with an explicit stack** — no JS recursion, so recursive user commands cannot overflow the call stack. It yields `{type: 'primitive'|'control', name}` on every primitive **and every control operation** (WHILE/REPEAT/IF/call); this is what lets `app.js` cancel empty infinite loops. Preserve this when changing control flow. Tests drive the generator manually and inject `random` for NAHODA determinism.
+```sh
+python3 scripts/extract_assets.py
+python3 scripts/extract_canvas.py assets/screenshots
+python3 scripts/prepare_web_data.py
+```
 
-Commands are `{name, body}` ASTs; nodes are `call`, `repeat` (count 1–255), `if` (`condition`, `negated`, `body`, `elseBody`), `while`. Names normalize via `C.normalize` (strips diacritics, uppercases) and must not collide with keywords listed in `C.RESERVED`. Recursion is bounded at 1,280 frames, not just by stack safety — tests inject fixed `random` and match the variant texts exported as `KAREL_VARIANTS` (e.g. `/Narazil/`, `/(?:1280|nebaví|opakuje)/`).
+## DOS and runtime invariants
 
-### File-format constraints
+- Read [REVERSE_ENGINEERING.md](REVERSE_ENGINEERING.md) before changing codecs or semantics. Keep exports loadable by `KAREL.EXE`; `analysis/` has DOSBox verification evidence.
+- MES is city-only (no robot pose), exactly 120 bytes in column-major order (`x * 12 + y`), and must round-trip byte-for-byte. KAR round-trips behavior, not unused operand bytes: zero is a record terminator only in an opcode position, and user-call opcodes are rebuilt from record order. Limits are 243 commands and 16,385 bytes.
+- `C.execute()` uses an explicit stack capped at 1,280 frames. Keep yielding on control operations as well as primitives so the UI can interrupt even an empty infinite loop. Inject `input.random` for deterministic `NAHODA` and `KAREL_VARIANTS` tests.
 
-Exports from the web app must remain loadable by the original DOS executable (verified in DOSBox; evidence in `analysis/`).
+## Browser and localization invariants
 
-Fullscreen is entered on the first user gesture (`tryFullscreen`) and never re-forced once left; `askFinish` (the KONEC button/command) exits it and permanently suppresses re-entry for the session.
-
-Speech (Web Speech API, no network needed on `file://`): when the ZVUK flag is on, `speak()` announces the executed command (translated display name) and work-mode error messages; the voice is picked per active locale (`cs-CZ`/`en-US`) and everything silently no-ops when `speechSynthesis` or voices are unavailable. The (i) panel carries a voice test (`#speech-test` + `#speech-state`): it reports voice availability — the *no voices* report is the diagnosis for browsers like Brave that ship none — and speaks a sample regardless of the sound flag. Where voices exist, the classic per-step beeper is silenced in favor of the voice; where none exist, it stays the audible fallback.
-
-- **MES** is exactly 120 bytes, column-major, city only (no robot pose). Must round-trip byte-for-byte.
-- **KAR** records are `name\0` + 2-byte instructions, ending in a single `0` at an opcode position. The operand byte may be `0` — **never split on zero bytes**. User calls are opcode `13 + record index`, recomputed from record order on export. NENI adds `0x50` to the condition code.
-- Starting pose is `(0,11)` facing east. Directions are 0=E, 1=N, 2=W, 3=S; VLEVOVBOK increments direction. Boundaries act as walls.
-- Dictionary limits: at most **243 commands**, and encoded KAR must fit in 16 KiB (`encodeKar`/`decodeKar` fail past 16385 bytes).
-- `app.js` animates each executed `KROK`: for roughly a third of the step pacing it renders a recovered walking sprite at the half-cell midpoint (`dx*15, dy*17`) — `robot_animation_1` sideways, `_2` north (`dy<0`), `_3` south (`dy>0`) — then settles the standing pose on the destination cell. Turbo and Shift skip it; `stop()` cancels it.
-
-User-facing error and status messages are **Czech** (e.g. `KarelError('Neplatné město.')`); tests match some by regex — keep wording when editing. Runtime failures that belong to Karel's personality (wall bump, walled-in, nothing to pick, marker full, recursion bound) **rotate randomly** through `KAREL_VARIANTS` in `core.js` (pick via the injected `input.random`, first variant canonical); every variant needs its English `phrases` entry. Locales translate them only at display time (`tr()` in `app.js`) — keep the canonical wording in code.
+- `js/app.js` pairs the 640×480 canvas with DOM control overlays (`.screen-control`, `[data-id]`, `#accessible-status`). IDs, AST vocabulary, stored work (`karel97.web.v1`), and export data stay canonical Czech; `karel97.lang` is a separate preference.
+- Translate at the UI edge: `tc()` canonicalizes localized input/editor source, `tw()` handles vocabulary, `tr()` handles Czech messages, and `applyDom()` fills `data-i18n` / `data-i18n-aria`. Don't translate user command names; active-language keywords are unavailable as names. Copy `locales/cz.js`, translate values, and load the registered locale before `app.js`; the language picker discovers it automatically. Every `KAREL_VARIANTS` string needs an English `phrases` entry; tests match some Czech messages.
+- For `drawFlowchart` and `drawSource`, compare against `analysis/kopenograms.png`. The DOS flowchart shows bare condition names with `¬` for negation, blue IF frames with a down arrow over ELSE, and green loop frames with a return arrow through the bottom border. Adjacent frames share a border; call rows have no dividers.
+- `tryFullscreen()` requires a gesture and does not re-enter after a successful entry; `askFinish()` exits and suppresses later entry. Turbo/Shift skip the midpoint walking sprite; `stop()` clears it. The ZVUK beeper is the no-voice fallback; the (i)-panel voice test works independently of ZVUK.
