@@ -12,7 +12,7 @@
     PRIKAZ: 'COMMAND', ZNAMENA: 'MEANS', KDYZ: 'IF', DOKUD: 'WHILE', OPAKUJ: 'REPEAT',
     KRAT: 'TIMES', JE: 'IS', NENI: 'ISNT', JINAK: 'ELSE', KONEC: 'END',
     OPRAV: 'EDIT', KOPENOGRAM: 'FLOWCHART', ARCHIV: 'ARCHIVE', CHYBA: 'UNDO',
-    ULOZ: 'SAVE', NACTI: 'LOAD', PRIPOJ: 'APPEND', TURBO: 'TURBO', ZVUK: 'SOUND', NOVE: 'NEW',
+    ULOZ: 'SAVE', NACTI: 'LOAD', PRIPOJ: 'APPEND', TURBO: 'TURBO', ZVUK: 'SOUND', NOVE: 'NEW', LADENI: 'DEBUG',
     PRACE: 'WORK', UCENI: 'LEARNING', MESTO: 'CITY', POMOC: 'HELP',
   },
   phrases: {
@@ -44,6 +44,8 @@
     'Nová práce.': 'New work.',
     'Zvuk zapnutý.': 'Sound on.',
     'Zvuk vypnutý.': 'Sound off.',
+    'Ladění zapnuto.': 'Debug on.',
+    'Ladění vypnuto.': 'Debug off.',
     'Grafiku se nepodařilo načíst: {0}': 'Artwork failed to load: {0}',
     'Pomoc\n-----\nPgUp / PgDown': 'Help\n-----\nPgUp / PgDown',
     'ZEĎ (Z)': 'WALL (Z)',
@@ -115,7 +117,7 @@
     'Příliš hluboké vnoření (1280 rámců).': 'Nesting too deep (1280 frames).',
   },
   help: [
-    ['Karel is in Work mode:', 'STEP     steps in arrow direction\nTURNLEFT rotation to the left\nPUT      puts one marker\nPICK     picks one marker\n\nSAVE     downloads the KAR file\nLOAD     opens the KAR file\nAPPEND   appends a dictionary\nTURBO F8 higher speed\nSOUND F9 sound and speech on\n\nCommands can be given by mouse\nor typed and finished by Enter.\nDot shortcut ST. means STEP.\n\nShift speeds up the run.\nEsc interrupts the running\ncommand. The dictionary on the\nright is alphabetical.'],
+    ['Karel is in Work mode:', 'STEP     steps in arrow direction\nTURNLEFT rotation to the left\nPUT      puts one marker\nPICK     picks one marker\n\nSAVE     downloads the KAR file\nLOAD     opens the KAR file\nAPPEND   appends a dictionary\nTURBO F8 higher speed\nSOUND F9 sound and speech on\nDEBUG    shows program lines\n\nCommands can be given by mouse\nor typed and finished by Enter.\nDot shortcut ST. means STEP.\n\nShift speeds up the run.\nEsc interrupts the running\ncommand. The dictionary on the\nright is alphabetical.'],
     ['Karel is in Learning mode:', 'Type the name of a new command.\nAssemble the command by the\nbuttons or the input line.\n\nEDIT      text editor\nFLOWCHART graphic notation\nUNDO      deletes a command\nARCHIVE   record of changes\n\nREPEAT 1 to 255 TIMES\nIF IS/ISNT condition\nWHILE IS/ISNT condition\n\nEND closes a block. For IF the\nfirst END starts the ELSE part\nand the second one ends the\ncondition. The last END saves\nthe command. UNDO takes back\nthe last insertion.\n\nA command may call itself.'],
     ['Karel is in City mode:', 'The city has 10 x 12 cells.\nA cell is a wall or holds\n0 to 9 markers.\n\nPick a tool and draw with the\nmouse. The right button erases.\n\nArrows   move the cursor\nZ        wall\nX        erase\nP        put a marker\nU        pick a marker\n0 to 9   set the count\nN        new empty city\n\nSAVE / F6 downloads the MES.\nLOAD / F7 opens a MES file.\n\nAfter switching to Work, Karel\nstands at the cursor position.'],
     ['Conditions:', 'WALL     wall ahead of Karel\nMARKER   at least one marker\nFULL     nine markers\nNORTH    direction up\nEAST     direction right\nWEST     direction left\nSOUTH    direction down\nRANDOM   random yes/no (1:1)\nPRESSED  you hold the Ctrl key\n\nIS tests the condition as is.\nISNT reverses the condition.\n\nWHILE tests the condition\nbefore every repetition.\n\nInto a wall or out of the city\nKarel cannot step.'],

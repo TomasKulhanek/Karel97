@@ -29,7 +29,7 @@
     if (lang === 'cz') return text;
     if (!locale.canonical) {
       locale.canonical = Object.fromEntries(Object.entries(locale.words).map(([key, value]) => [value, key]));
-      locale.candidates = [C.PRIMITIVES, ['ULOZ', 'NACTI', 'PRIPOJ', 'TURBO', 'ZVUK', 'OPRAV', 'KOPENOGRAM', 'ARCHIV', 'CHYBA']].flat().map(word => locale.words[word]).filter(Boolean);
+      locale.candidates = [C.PRIMITIVES, ['ULOZ', 'NACTI', 'PRIPOJ', 'TURBO', 'ZVUK', 'LADENI', 'OPRAV', 'KOPENOGRAM', 'ARCHIV', 'CHYBA']].flat().map(word => locale.words[word]).filter(Boolean);
     }
     return text.split(/(\s+)/).map(part => {
       if (!part || /^\s+$/.test(part)) return part;
@@ -78,7 +78,7 @@
   const images = {}, buttons = [];
   let world = C.createWorld(), commands = [], mode = 'work', previousMode = 'work';
   let selected = '', scroll = 0, cityTool = 'wall_tool', cursor = { x: 0, y: 11 };
-  let message = 'Zadej známý příkaz', messageError = false, turbo = false, sound = false, archive = false;
+  let message = 'Zadej známý příkaz', messageError = false, turbo = false, sound = false, archive = false, debug = false, debugAt = null;
   let draft = null, dictionaryAction = '', view = 'source', helpPage = 0, viewScroll = 0;
   let execution = null, playing = false, runToken = 0, pressed = '', pointerCell = '', drawing = false;
   let saveTimer, saveKind = 'kar', appendImport = false, audio;
@@ -93,7 +93,7 @@
   function persist() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      try { localStorage.setItem(STORAGE, JSON.stringify({ version: 1, world, commands, turbo, sound, archive, selected, archiveEntries })); }
+      try { localStorage.setItem(STORAGE, JSON.stringify({ version: 1, world, commands, turbo, sound, archive, debug, selected, archiveEntries })); }
       catch { $('accessible-status').textContent = tr('Automatické uložení není dostupné. Použij ULOŽ pro stažení souboru.'); }
     }, 150);
   }
@@ -103,7 +103,7 @@
       if (data?.version === 1) {
         C.validateWorld(data.world); C.validateCommands(data.commands);
         world = data.world; commands = data.commands; turbo = Boolean(data.turbo);
-        sound = Boolean(data.sound); archive = Boolean(data.archive); selected = data.selected || '';
+        sound = Boolean(data.sound); archive = Boolean(data.archive); debug = Boolean(data.debug); selected = data.selected || '';
         if (Array.isArray(data.archiveEntries)) archiveEntries.push(...data.archiveEntries.filter(entry => typeof entry === 'string'));
         cursor = { x: world.x, y: world.y };
       }
@@ -333,6 +333,29 @@
     drawStack(command.body, 23, y + 24, 282, 0);
     ctx.restore();
   }
+  function drawDebug() {
+    // LADENI: the status message, the running command with its recursion depth,
+    // and its source around the current line (1 before, current, 2 after).
+    const { command: name, line: current, depth } = debugAt;
+    const command = commands.find(c => c.name === name);
+    const source = command ? C.formatCommand(command).split('\n') : [];
+    panel(335, 340, 154, 104, 7);
+    ctx.save(); ctx.beginPath(); ctx.rect(339, 344, 146, 96); ctx.clip();
+    if (messageError) fill(339, 344, 146, 30, 12);
+    wrap(tr(message), 18).slice(0, 2).forEach((value, n) => text(value, 412 - value.length * 4, 348 + n * 13, messageError ? 15 : 8));
+    const depthText = String(depth);
+    text(name.slice(0, 17 - depthText.length), 341, 380, 0);
+    text(depthText, 483 - depthText.length * 8, 380, 13);
+    line(339, 391, 484, 391, 8);
+    const first = Math.max(0, Math.min(current - 1, source.length - 4));
+    source.slice(first, first + 4).forEach((value, n) => {
+      const y = 397 + n * 11, trimmed = value.trim();
+      if (first + n === current) fill(339, y - 2, 146, 11, 14);
+      text(value.slice(0, 18), 341, y, C.PRIMITIVES.includes(trimmed) ? 4 : /^(KDYZ|KONEC JINAK|KONEC)/.test(trimmed) ? 1 : /^(PRIKAZ|DOKUD|OPAKUJ)/.test(trimmed) ? 2 : 0);
+    });
+    ctx.restore();
+    screen.dataset.debug = `${name}:${current}:${depth}`;
+  }
   function drawHelp() {
     panel(10, 10, 309, 417, 7);
     image('title_logo', 28, 19);
@@ -363,6 +386,9 @@
       main('save', tw('ULOZ') + ' (F6)', 'save', 421, 10, openSave); main('load', tw('NACTI') + ' (F7)', 'load', 421, 65, () => openFile(keys.control));
       main('turbo', tw('TURBO') + ' (F8)', 'turbo', 421, 120, toggleTurbo, { disabled: false, active: turbo, toggle: true });
       main('exit', tw('KONEC'), 'exit', 421, 175, () => { stop(); askFinish(); });
+      main('debug', tw('LADENI'), null, 421, 230, toggleDebug, { disabled: false, active: debug, toggle: true, width: 62, height: 45 });
+      const label = tw('LADENI').slice(0, 7);
+      text(label, 452 - label.length * 4, 249, 0);
     } else if (baseMode === 'learn') {
       main('edit', tw('OPRAV'), 'edit_command', 358, 10, () => chooseAction('edit'));
       main('flowchart', tw('KOPENOGRAM'), 'flowchart', 358, 65, () => chooseAction('flowchart'));
@@ -406,9 +432,14 @@
     else if (mode === 'learn') { if (view === 'flowchart' && !draft) drawFlowchart(); else drawSource(); }
     else drawCity();
     drawButtons(); drawDictionary(); drawTabs();
-    panel(335, 372, 154, 72, messageError ? 12 : 7); panel(335, 441, 154, 22, 15);
-    const lines = wrap(mode === 'help' ? tr('Pomoc\n-----\nPgUp / PgDown') : tr(message), 18).slice(0, 4);
-    lines.forEach((value, n) => text(value, 412 - value.length * 4, 385 + n * 13, messageError ? 15 : 8));
+    if (mode === 'work' && debug && debugAt) drawDebug();
+    else {
+      delete screen.dataset.debug;
+      panel(335, 372, 154, 72, messageError ? 12 : 7);
+      const lines = wrap(mode === 'help' ? tr('Pomoc\n-----\nPgUp / PgDown') : tr(message), 18).slice(0, 4);
+      lines.forEach((value, n) => text(value, 412 - value.length * 4, 385 + n * 13, messageError ? 15 : 8));
+    }
+    panel(335, 441, 154, 22, 15);
     input.hidden = mode === 'city' || mode === 'help'; input.disabled = Boolean(execution);
     $('sample-button').disabled = Boolean(execution || draft);
     $('archive-export').hidden = archiveEntries.length === 0;
@@ -422,11 +453,12 @@
       if (world.cells[C.index(cursor.x, cursor.y)] !== C.WALL) { world.x = cursor.x; world.y = cursor.y; }
     }
     if (next === 'city' && mode !== 'help') cursor = { x: world.x, y: world.y };
-    mode = next; dictionaryAction = ''; viewScroll = 0;
+    mode = next; dictionaryAction = ''; viewScroll = 0; debugAt = null;
     status(next === 'learn' ? 'Který příkaz se mám naučit (nebo vypsat)' : next === 'city' ? 'Zadej zdi a značky' : 'Zadej známý příkaz');
     persist(); if (next === 'city' || next === 'help') screen.focus(); else input.focus();
   }
   function toggleTurbo() { turbo = !turbo; persist(); render(); }
+  function toggleDebug() { debug = !debug; persist(); if (execution || messageError) render(); else status(debug ? 'Ladění zapnuto.' : 'Ladění vypnuto.'); }
   function toggleArchive() { archive = !archive; persist(); status(archive ? 'Archiv zapnutý. Změny se zaznamenají.' : 'Archiv vypnutý.'); }
   function voiceUsable() {
     if (voiceReady === null) voiceReady = Boolean(window.speechSynthesis && window.speechSynthesis.getVoices().length);
@@ -515,7 +547,7 @@
     if (draft) return acceptDraft(name);
     if (mode !== 'work') switchMode('work');
     stop(false); selected = C.PRIMITIVES.includes(name) ? selected : name;
-    execution = C.execute(world, commands, name, keys); view = 'source'; sayName = tw(name);
+    execution = C.execute(world, commands, name, keys); view = 'source'; sayName = tw(name); debugAt = null;
   }
   async function animate(token) {
     let lastPrimitive = performance.now();
@@ -527,7 +559,8 @@
           // The command name is spoken only after the generator accepts it, so an
           // invalid command is announced by its error message alone.
           if (sayName) { speak(sayName); sayName = ''; }
-          if (result.done) { execution = null; playing = false; persist(); status('Zadej známý příkaz'); input.focus(); return; }
+          if (result.done) { execution = null; debugAt = null; playing = false; persist(); status('Zadej známý příkaz'); input.focus(); return; }
+          debugAt = result.value.at;
           if (result.value.type === 'primitive') {
             lastPrimitive = performance.now(); beep();
             if (result.value.name === 'KROK') startStepAnim();
@@ -535,7 +568,7 @@
             if (!turbo && !keys.shift) break;
           }
         } while (performance.now() < until);
-      } catch (error) { stop(false); speak(tr(error.message)); status(error.message, true); return; }
+      } catch (error) { debugAt = error.at ?? null; stop(false); speak(tr(error.message)); status(error.message, true); return; }
       const delay = turbo || keys.shift ? 0 : Math.max(0, (Number($('speed')?.value) || 300) - (performance.now() - lastPrimitive));
       await new Promise(resolve => setTimeout(resolve, delay));
     }
@@ -630,6 +663,7 @@
     if (name === 'ULOZ') return openSave();
     if (name === 'NACTI' || name === 'PRIPOJ') return openFile(name === 'PRIPOJ');
     if (name === 'TURBO') return toggleTurbo();
+    if (name === 'LADENI') return toggleDebug();
     if (name === 'ZVUK') { toggleSound(); return; }
     if (mode === 'learn') {
       if (name === 'OPRAV') return chooseAction('edit');

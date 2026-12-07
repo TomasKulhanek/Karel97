@@ -22,7 +22,7 @@ with sync_playwright() as playwright:
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto((ROOT / 'index.html').as_uri())
     expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz')
-    expect(page.locator('.screen-control')).to_have_count(14)
+    expect(page.locator('.screen-control')).to_have_count(15)
     expect(page.locator('#info-panel')).to_be_hidden()
     page.screenshot(path=str(OUTPUT / 'web-work.png'), full_page=True)
 
@@ -242,6 +242,34 @@ with sync_playwright() as playwright:
     page.locator('#info-button').click()
     print('PASS voice test in the i panel reports speechSynthesis availability')
 
+    # Debug view: LADENI shows the running command's source around the current line,
+    # the recursion depth, and stays on the failing line after an error.
+    click('mode-learn')
+    click('edit')
+    click('command-SPIN')
+    page.locator('#source-editor').fill('PRIKAZ ZED10 OPAKUJ 10 KRAT KROK KONEC KONEC')
+    page.locator('#editor-form button[type=submit]').click()
+    wait_stored("s.commands.some(c => c.name === 'ZED10')")
+    click('mode-city')
+    page.locator('#screen').press('n')
+    click('mode-work')
+    assert page.locator('#screen[data-debug]').count() == 0
+    click('debug')
+    expect(page.locator('[data-id="debug"]')).to_have_attribute('aria-pressed', 'true')
+    wait_stored('s.debug === true')
+    click('turbo')
+    click('command-ZED10')
+    page.wait_for_function("KarelCore.KAREL_VARIANTS.wall.includes(document.getElementById('accessible-status').textContent)", timeout=15000)
+    expect(page.locator('#screen')).to_have_attribute('data-debug', 'ZED10:2:1')   # frozen on the failing KROK
+    page.screenshot(path=str(OUTPUT / 'web-debug.png'), full_page=True)
+    click('mode-learn')
+    click('mode-work')
+    assert page.locator('#screen[data-debug]').count() == 0   # no stale position after leaving
+    click('debug')
+    expect(page.locator('[data-id="debug"]')).to_have_attribute('aria-pressed', 'false')
+    click('turbo')
+    print('PASS debug view shows the failing line and depth')
+
     page.set_viewport_size({'width': 390, 'height': 844})
     page.screenshot(path=str(OUTPUT / 'web-mobile.png'), full_page=True)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -253,6 +281,6 @@ with sync_playwright() as playwright:
         'checks': ['artwork', 'movement', 'city editing', 'DOS imports', 'i-panel sample',
                    'recursive sample', 'guided teaching', 'undo', 'flowchart', 'source validation',
                    'run/pause/stop', 'DOS exports', 'persistence', 'infinite-loop cancellation',
-                   'help', 'english localization', 'speech synthesis', 'mobile'],
+                   'help', 'english localization', 'speech synthesis', 'debug view', 'mobile'],
         'browser_errors': errors,
     }, indent=2) + '\n')
