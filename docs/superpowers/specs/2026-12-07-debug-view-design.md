@@ -51,7 +51,8 @@ unexpected. Toggled by a new LADĚNÍ / DEBUG button.
 - **Box (`js/app.js`).** With debug on and a run active or just failed, the panel
   at (335, 372) grows upward to roughly y≈290 (bottom edge and input line
   unchanged). Rows, top to bottom: status message (red background on error, as
-  today), command name, five source lines with a highlight bar on the current one.
+  today), command name, four source lines (1 before, current, 2 after) with a
+  highlight bar on the current one.
   Lines are clipped to the box width; colors follow `drawSource`. Depth is drawn
   right-aligned on the command-name row in a distinct palette color, number only.
   Running a bare primitive (no source) shows the normal box.
