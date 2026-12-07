@@ -146,6 +146,38 @@
       x += 8 * scale;
     }
   }
+  // Thin 5x7 capitals in the style of the labels inside the original button
+  // bitmaps (KROK, TURBO, NAČTI ...), for drawn buttons that have no bitmap.
+  const SMALL_FONT = {
+    A: [14,17,17,31,17,17,17], B: [30,17,17,30,17,17,30], C: [14,17,16,16,16,17,14], D: [30,17,17,17,17,17,30],
+    E: [31,16,16,30,16,16,31], F: [31,16,16,30,16,16,16], G: [14,17,16,23,17,17,14], H: [17,17,17,31,17,17,17],
+    I: [4,4,4,4,4,4,4], J: [7,2,2,2,2,18,12], K: [17,18,20,24,20,18,17], L: [16,16,16,16,16,16,31],
+    M: [17,27,21,21,17,17,17], N: [17,25,21,19,17,17,17], O: [14,17,17,17,17,17,14], P: [30,17,17,30,16,16,16],
+    Q: [14,17,17,17,21,18,13], R: [30,17,17,30,20,18,17], S: [14,17,16,14,1,17,14], T: [31,4,4,4,4,4,4],
+    U: [17,17,17,17,17,17,14], V: [17,17,17,17,17,10,4], W: [17,17,17,21,21,27,17], X: [17,17,10,4,10,17,17],
+    Y: [17,17,10,4,4,4,4], Z: [31,1,2,4,8,16,31],
+  };
+  function smallText(value, centerX, y, color = 0) {
+    // Centered at centerX; háček and čárka sit in the two rows above the capitals.
+    const letters = [];
+    for (const character of String(value).toUpperCase().normalize('NFD')) {
+      if (character === '\u030c' || character === '\u0301') { if (letters.length) letters[letters.length - 1].mark = character; }
+      else letters.push({ character });
+    }
+    // I is a single column, as in the bitmaps (NA\u010cTI, ZVEDNI); the rest are 5 wide.
+    const width = character => character === 'I' ? 1 : 5;
+    let x = centerX - Math.floor((letters.reduce((sum, { character }) => sum + width(character) + 1, 0) - 1) / 2);
+    ctx.fillStyle = COLORS[color] || color;
+    for (const { character, mark } of letters) {
+      const w = width(character), mid = Math.floor(w / 2);
+      (SMALL_FONT[character] || []).forEach((row, dy) => {
+        for (let dx = 0; dx < 5; dx++) if (row & (16 >> dx)) ctx.fillRect(x + dx - 2 + mid, y + dy, 1, 1);
+      });
+      if (mark === '\u030c') { ctx.fillRect(x + mid - 1, y - 3, 1, 1); ctx.fillRect(x + mid + 1, y - 3, 1, 1); ctx.fillRect(x + mid, y - 2, 1, 1); }
+      if (mark === '\u0301') { ctx.fillRect(x + mid + 1, y - 3, 1, 1); ctx.fillRect(x + mid, y - 2, 1, 1); }
+      x += w + 1;
+    }
+  }
   function wrap(value, columns) {
     const lines = [];
     for (const paragraph of String(value).split('\n')) {
@@ -386,9 +418,8 @@
       main('save', tw('ULOZ') + ' (F6)', 'save', 421, 10, openSave); main('load', tw('NACTI') + ' (F7)', 'load', 421, 65, () => openFile(keys.control));
       main('turbo', tw('TURBO') + ' (F8)', 'turbo', 421, 120, toggleTurbo, { disabled: false, active: turbo, toggle: true });
       main('exit', tw('KONEC'), 'exit', 421, 175, () => { stop(); askFinish(); });
-      main('debug', tw('LADENI'), null, 421, 230, toggleDebug, { disabled: false, active: debug, toggle: true, width: 62, height: 45 });
-      const label = tw('LADENI').slice(0, 7);
-      text(label, 452 - label.length * 4, 249, 0);
+      main('debug', tw('LADENI'), null, 421, 230, toggleDebug, { disabled: false, active: debug, toggle: true });
+      smallText(tw('LADENI'), 443, 249);
     } else if (baseMode === 'learn') {
       main('edit', tw('OPRAV'), 'edit_command', 358, 10, () => chooseAction('edit'));
       main('flowchart', tw('KOPENOGRAM'), 'flowchart', 358, 65, () => chooseAction('flowchart'));

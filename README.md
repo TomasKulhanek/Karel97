@@ -48,7 +48,7 @@ The original executable and supplied example files are retained in the project r
 
 | Mode | Implemented functionality |
 | --- | --- |
-| **PRÁCE / F2** | Move (with an animated walking pose over the midpoint of each step), turn left, put/pick markers, execute dictionary commands, turbo, sound — with spoken commands and read-out errors (F9), pause/resume, interrupt |
+| **PRÁCE / F2** | Move (with an animated walking pose over the midpoint of each step), turn left, put/pick markers, execute dictionary commands, turbo, sound — with spoken commands and read-out errors (F9), pause/resume, interrupt, **LADĚNÍ** debug view |
 | **UČENÍ / F3** | Guided command construction, undo, recursive calls, nested IF/WHILE/REPEAT, text editing, dependency-aware deletion, structural flowcharts, archive export |
 | **MĚSTO / F4** | 10×12 city, walls, 0–9 markers per cell, pointer/drag and keyboard editing, cursor positioning, clear/load/save |
 | **POMOC / F1** | Help pages, navigated with PgUp/PgDown or the mouse wheel |
@@ -80,6 +80,16 @@ KONEC
 Commands may call themselves or other dictionary entries. Empty infinite loops
 remain interruptible because the interpreter yields on control operations as well
 as robot movements. A 1,280-frame bound protects recursive execution.
+
+### Debugging (LADĚNÍ)
+
+The **LADĚNÍ** button below KONEC in the work mode (or typing `LADENI`, `DEBUG` in
+English) toggles a debug view. While a dictionary command runs, the message box grows
+a little and shows the running command, its recursion depth (magenta number on the
+right), and four lines of its source: one before, the current line on a yellow bar,
+and two after. After an error the view stays on the failing line, so students can see
+why the run stopped. The setting is saved with the work; when it is off, the screen
+is unchanged.
 
 ### Files and persistence
 
@@ -137,7 +147,7 @@ automatically.
 ## Verification
 
 ```sh
-npm test                       # 12 model, language, recursion, and format checks
+npm test                       # 17 model, language, recursion, format, and debug-position checks
 python3 -m pip install playwright
 python3 tests/browser.py        # Chrome end-to-end checks, opening file:// directly
 ```
@@ -146,7 +156,7 @@ The browser check uses `/usr/bin/google-chrome`; override it with `CHROME_PATH`.
 It verifies graphical loading, movement, city editing, genuine DOS file imports,
 recursive example execution, guided teaching, undo, editing, flowcharts, stepping,
 downloads, reload persistence, infinite-loop cancellation, the English localization,
-and a mobile viewport.
+the debug view, and a mobile viewport.
 Screenshots and results are in [`artifacts/`](artifacts/).
 
 A newly encoded dictionary containing **WEBTEST** was also loaded and executed

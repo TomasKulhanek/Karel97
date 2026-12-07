@@ -254,6 +254,10 @@ with sync_playwright() as playwright:
     page.locator('#screen').press('n')
     click('mode-work')
     assert page.locator('#screen[data-debug]').count() == 0
+    def size(control):
+        box = page.locator(f'[data-id="{control}"]').bounding_box()
+        return [round(box['width']), round(box['height'])]
+    assert size('debug') == size('KROK'), (size('debug'), size('KROK'))   # same as the bitmap buttons
     click('debug')
     expect(page.locator('[data-id="debug"]')).to_have_attribute('aria-pressed', 'true')
     wait_stored('s.debug === true')
