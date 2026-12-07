@@ -5,7 +5,7 @@
   const PRIMITIVES = ['KROK', 'VLEVOVBOK', 'POLOZ', 'ZVEDNI'];
   const CONDITIONS = { ZED: 0, ZNACKA: 1, VYCHOD: 2, SEVER: 3, ZAPAD: 4, JIH: 5, STISKNUTO: 6, PLNO: 7, NAHODA: 42 };
   const DIRECTIONS = [[1, 0], [0, -1], [-1, 0], [0, 1]];
-  const RESERVED = [...PRIMITIVES, ...Object.keys(CONDITIONS), 'PRIKAZ', 'ZNAMENA', 'KDYZ', 'DOKUD', 'OPAKUJ', 'KRAT', 'JE', 'NENI', 'JINAK', 'KONEC', 'OPRAV', 'CHYBA', 'ARCHIV', 'KOPENOGRAM', 'ULOZ', 'NACTI', 'PRIPOJ', 'TURBO', 'ZVUK', 'NOVE'];
+  const RESERVED = [...PRIMITIVES, ...Object.keys(CONDITIONS), 'PRIKAZ', 'ZNAMENA', 'KDYZ', 'DOKUD', 'OPAKUJ', 'KRAT', 'JE', 'NENI', 'JINAK', 'KONEC', 'OPRAV', 'CHYBA', 'ARCHIV', 'KOPENOGRAM', 'ULOZ', 'NACTI', 'PRIPOJ', 'TURBO', 'ZVUK', 'NOVE', 'LADENI'];
   class KarelError extends Error { constructor(message) { super(message); this.name = 'KarelError'; } }
   const fail = message => { throw new KarelError(message); };
   /* Karel has a personality: runtime failures rotate through these variants
@@ -274,41 +274,77 @@
     return Uint8Array.from(bytes);
   }
 
+  // Line of every node in formatCommand() output, mirroring formatBody's order.
+  function lineMap(body) {
+    const map = new Map(); let line = 1;
+    (function walk(items) {
+      for (const node of items) {
+        const entry = { line: line++ }; map.set(node, entry);
+        if (node.type === 'call') continue;
+        walk(node.body);
+        if (node.type === 'if' || (node.elseBody && node.elseBody.length)) { entry.elseLine = line++; walk(node.elseBody || []); }
+        line++;
+      }
+    })(body);
+    return map;
+  }
+
   // Explicit frames keep recursive programs off the JavaScript call stack.
   // Every control operation yields too: even an empty infinite loop is stoppable.
+  // Each yield (and each thrown KarelError, as error.at) carries the position:
+  // { command, line, depth } with line indexing formatCommand(command) lines,
+  // or null while no user command is running.
   function* execute(world, commands, name, input = {}) {
     validateWorld(world); validateCommands(commands);
     name = resolve(name, [...PRIMITIVES, ...commands.map(command => command.name)]);
     const dictionary = new Map(commands.map(command => [command.name, command.body]));
     if (!PRIMITIVES.includes(name) && !dictionary.has(name)) fail(`Neznámý příkaz: ${name}`);
-    const stack = [{ kind: 'sequence', body: [{ type: 'call', name }], position: 0, remaining: 1 }];
-    const push = body => stack.push({ kind: 'sequence', body, position: 0, remaining: 1 });
-    while (stack.length) {
-      if (stack.length >= 1280) fail(variant('deep', input));
-      const frame = stack[stack.length - 1];
-      if (frame.kind === 'while') {
-        const yes = condition(world, frame.node.condition, frame.node.negated, input);
-        yield { type: 'control', name: 'DOKUD' };
-        if (yes) push(frame.node.body);
-        else { stack.pop(); if (frame.node.elseBody?.length) push(frame.node.elseBody); }
-        continue;
+    const maps = new Map(), lines = command => {
+      if (!maps.has(command)) maps.set(command, lineMap(dictionary.get(command)));
+      return maps.get(command);
+    };
+    const stack = [{ kind: 'sequence', body: [{ type: 'call', name }], position: 0, remaining: 1, command: null, depth: 0, line: 0 }];
+    const push = (body, parent, extra = {}) => stack.push({ kind: 'sequence', body, position: 0, remaining: 1, command: parent.command, depth: parent.depth, line: parent.line, ...extra });
+    let at = null;
+    const mark = (frame, line) => { at = frame.command === null ? null : { command: frame.command, line, depth: frame.depth }; return at; };
+    try {
+      while (stack.length) {
+        // Too deep: point at the call that recursed, not the callee's header.
+        if (stack.length >= 1280) { at = stack.findLast(f => f.call)?.call ?? at; fail(variant('deep', input)); }
+        const frame = stack[stack.length - 1];
+        if (frame.kind === 'while') {
+          mark(frame, frame.line);
+          const yes = condition(world, frame.node.condition, frame.node.negated, input);
+          yield { type: 'control', name: 'DOKUD', at };
+          if (yes) push(frame.node.body, frame);
+          else { stack.pop(); if (frame.node.elseBody?.length) push(frame.node.elseBody, frame); }
+          continue;
+        }
+        if (frame.position >= frame.body.length) {
+          if (--frame.remaining > 0) { frame.position = 0; yield { type: 'control', name: 'OPAKUJ', at: mark(frame, frame.line) }; }
+          else stack.pop();
+          continue;
+        }
+        const node = frame.body[frame.position++];
+        const line = frame.command === null ? 0 : lines(frame.command).get(node).line;
+        if (node.type === 'call') {
+          if (PRIMITIVES.includes(node.name)) { mark(frame, line); primitive(world, node.name, input); yield { type: 'primitive', name: node.name, at }; }
+          else {
+            push(dictionary.get(node.name), frame, { command: node.name, depth: frame.depth + 1, line: 0, call: mark(frame, line) });
+            yield { type: 'control', name: node.name, at: mark(stack[stack.length - 1], 0) };
+          }
+        } else if (node.type === 'repeat') {
+          push(node.body, frame, { remaining: node.count, line });
+          yield { type: 'control', name: 'OPAKUJ', at: mark(frame, line) };
+        } else if (node.type === 'if') {
+          mark(frame, line);
+          push(condition(world, node.condition, node.negated, input) ? node.body : (node.elseBody || []), frame);
+          yield { type: 'control', name: 'KDYZ', at };
+        } else stack.push({ kind: 'while', node, command: frame.command, depth: frame.depth, line });
       }
-      if (frame.position >= frame.body.length) {
-        if (--frame.remaining > 0) { frame.position = 0; yield { type: 'control', name: 'OPAKUJ' }; }
-        else stack.pop();
-        continue;
-      }
-      const node = frame.body[frame.position++];
-      if (node.type === 'call') {
-        if (PRIMITIVES.includes(node.name)) { primitive(world, node.name, input); yield { type: 'primitive', name: node.name }; }
-        else { push(dictionary.get(node.name)); yield { type: 'control', name: node.name }; }
-      } else if (node.type === 'repeat') {
-        stack.push({ kind: 'sequence', body: node.body, position: 0, remaining: node.count });
-        yield { type: 'control', name: 'OPAKUJ' };
-      } else if (node.type === 'if') {
-        push(condition(world, node.condition, node.negated, input) ? node.body : (node.elseBody || []));
-        yield { type: 'control', name: 'KDYZ' };
-      } else stack.push({ kind: 'while', node });
+    } catch (error) {
+      if (error instanceof KarelError && error.at === undefined) error.at = at;
+      throw error;
     }
   }
   const api = { WIDTH, HEIGHT, WALL, PRIMITIVES, CONDITIONS, DIRECTIONS, RESERVED, KarelError, normalize, clone,

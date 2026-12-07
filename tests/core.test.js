@@ -116,3 +116,39 @@ test('truncated and malformed KAR files never produce a partial dictionary', () 
   assert.throws(() => C.decodeKar(Buffer.from('BAD\0\x09\xff\x0c\0\0', 'binary')));
   assert.throws(() => C.decodeKar(Buffer.from('BAD\0\xff\0\x0c\0\0', 'binary')));
 });
+
+const trace = (commands, name, world = C.createWorld()) => {
+  const out = [], it = C.execute(world, commands, name, { random: () => 0.7 });
+  for (let r = it.next(); !r.done; r = it.next()) out.push(r.value);
+  return out;
+};
+test('execution reports the current source line of nested blocks', () => {
+  const commands = C.parseSource('PRIKAZ T OPAKUJ 2 KRAT KDYZ JE ZED VLEVOVBOK KONEC JINAK KROK KONEC KONEC KONEC');
+  assert.deepEqual(trace(commands, 'T').map(v => [v.name, v.at.command, v.at.line, v.at.depth]), [
+    ['T', 'T', 0, 1], ['OPAKUJ', 'T', 1, 1], ['KDYZ', 'T', 2, 1], ['KROK', 'T', 5, 1],
+    ['OPAKUJ', 'T', 1, 1], ['KDYZ', 'T', 2, 1], ['KROK', 'T', 5, 1],
+  ]);
+  assert.equal(C.formatCommand(commands[0]).split('\n')[5].trim(), 'KROK');
+});
+test('execution reports recursion depth and a null position for bare primitives', () => {
+  const commands = C.parseSource('PRIKAZ R DOKUD NENI ZED KROK R KONEC KONEC');
+  const steps = trace(commands, 'R').filter(v => v.type === 'primitive');
+  assert.deepEqual(steps.map(v => v.at.depth), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.ok(steps.every(v => v.at.command === 'R' && v.at.line === 2));
+  assert.equal(trace([], 'KROK')[0].at, null);
+});
+test('execution errors carry the failing position', () => {
+  const wall = C.parseSource('PRIKAZ Z OPAKUJ 10 KRAT KROK KONEC KONEC');
+  assert.throws(() => trace(wall, 'Z'), error => {
+    assert.deepEqual(error.at, { command: 'Z', line: 2, depth: 1 }); return true;
+  });
+  const deep = C.parseSource('PRIKAZ REKURZE REKURZE KONEC');
+  assert.throws(() => trace(deep, 'REKURZE'), error => {
+    assert.equal(error.at.command, 'REKURZE'); assert.equal(error.at.line, 1);
+    assert.ok(error.at.depth > 1000 && error.at.depth < 1280); return true;
+  });
+});
+test('LADENI is a reserved word', () => {
+  assert.ok(C.RESERVED.includes('LADENI'));
+  assert.throws(() => C.parseSource('PRIKAZ LADENI KROK KONEC'));
+});
