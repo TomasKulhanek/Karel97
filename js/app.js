@@ -1,7 +1,8 @@
 /* Static browser reconstruction. Original artwork is in assets/icons. */
 (async function () {
   'use strict';
-  const C = window.KarelCore, O = window.KarelOriginal;
+  const C = window.KarelCore, O = window.KarelOriginal, Q = window.KarelQuantum, A = window.KarelArchitectures;
+  const BASIC = [...C.PRIMITIVES, ...C.QUANTUM_PRIMITIVES];
   const $ = id => document.getElementById(id);
   const canvas = $('canvas'), ctx = canvas.getContext('2d'), screen = $('screen'), input = $('command-input');
   const infoButton = $('info-button'), infoPanel = $('info-panel');
@@ -30,13 +31,16 @@
     if (!locale.canonical) {
       locale.canonical = Object.fromEntries(Object.entries(locale.words).map(([key, value]) => [value, key]));
       locale.candidates = [C.PRIMITIVES, ['ULOZ', 'NACTI', 'PRIPOJ', 'TURBO', 'ZVUK', 'LADENI', 'OPRAV', 'KOPENOGRAM', 'ARCHIV', 'CHYBA']].flat().map(word => locale.words[word]).filter(Boolean);
+      // The quantum words shorten only where they run, so classic shortcuts (L. = LOAD) stay unique.
+      locale.quantumCandidates = [...locale.candidates, ...C.QUANTUM_PRIMITIVES.map(word => locale.words[word]).filter(Boolean)];
     }
+    const candidates = quantumContext ? locale.quantumCandidates : locale.candidates;
     return text.split(/(\s+)/).map(part => {
       if (!part || /^\s+$/.test(part)) return part;
       const word = C.normalize(part);
       if (locale.canonical[word]) return locale.canonical[word];
       if (word.endsWith('.')) {
-        const matches = locale.candidates.filter(value => value.startsWith(word.slice(0, -1)));
+        const matches = candidates.filter(value => value.startsWith(word.slice(0, -1)));
         if (matches.length === 1) return locale.canonical[matches[0]];
       }
       return part;
@@ -73,16 +77,21 @@
   }
   lang = storedLang();
   const COLORS = ['#000000', '#0000ad', '#00aa00', '#00aaad', '#de1410', '#ad00ad', '#ad5500', '#d6cbb5', '#525552', '#5255ff', '#52ff52', '#52ffff', '#ff5552', '#ff55ff', '#ffff52', '#ffffff'];
-  const MODE_NAMES = { work: 'PRACE', learn: 'UCENI', city: 'MESTO', help: 'POMOC' };
+  const MODE_NAMES = { work: 'PRACE', learn: 'UCENI', city: 'MESTO', help: 'POMOC', quantum: 'KVANT' };
+  const TABS = ['help', 'work', 'learn', 'city', 'quantum'];   // F1 ... F5
   const STORAGE = 'karel97.web.v1';
   const images = {}, buttons = [];
-  let world = C.createWorld(), commands = [], mode = 'work', previousMode = 'work';
+  const defaultQuantumWorld = () => Q.createCity(Q.parseArchitecture(A.VLQ));
+  // Two independent cities: quantumContext is true in KVANT and in UČENÍ / MĚSTO / POMOC
+  // entered from it; world is whichever city that context works on.
+  let classicWorld = C.createWorld(), quantumWorld = defaultQuantumWorld(), quantumContext = false, world = classicWorld;
+  let commands = [], mode = 'work', previousMode = 'work';
   let selected = '', scroll = 0, cityTool = 'wall_tool', cursor = { x: 0, y: 11 };
   let message = 'Zadej známý příkaz', messageError = false, turbo = false, sound = false, archive = false, debug = false, debugAt = null;
   let draft = null, dictionaryAction = '', view = 'source', helpPage = 0, viewScroll = 0;
   let execution = null, playing = false, runToken = 0, pressed = '', pointerCell = '', drawing = false;
   let saveTimer, saveKind = 'kar', appendImport = false, audio;
-  let animPose = null, animTimer, voice = null, voiceReady = null, sayName = '';
+  let animPose = null, animTimer, shimmerTimer = 0, voice = null, voiceReady = null, sayName = '';
   const archiveEntries = [], keys = { control: false, shift: false };
 
   function status(text, error = false) {
@@ -93,23 +102,62 @@
   function persist() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      try { localStorage.setItem(STORAGE, JSON.stringify({ version: 1, world, commands, turbo, sound, archive, debug, selected, archiveEntries })); }
+      try {
+        localStorage.setItem(STORAGE, JSON.stringify({ version: 1, world: classicWorld, commands, turbo, sound, archive, debug, selected, archiveEntries,
+          quantumCity: Q.formatArchitecture(quantumLayout()), quantumPose: { x: quantumWorld.x, y: quantumWorld.y, direction: quantumWorld.direction },
+          lastMode: quantumContext ? 'quantum' : 'work' }));
+      }
       catch { $('accessible-status').textContent = tr('Automatické uložení není dostupné. Použij ULOŽ pro stažení souboru.'); }
     }, 150);
+  }
+  // The layout to remember: markers Karel moved on plain cells, the architecture's own
+  // cells elsewhere (a house or resonator under a marker would not survive the text format).
+  // Coins and their state are not stored; they start at home and 0.
+  function quantumLayout() {
+    const { arch, cells } = quantumWorld;
+    return { ...arch, cells: cells.map((value, at) => arch.kinds[at] === '.' ? value : arch.cells[at]) };
   }
   function restore() {
     try {
       const data = JSON.parse(localStorage.getItem(STORAGE));
       if (data?.version === 1) {
         C.validateWorld(data.world); C.validateCommands(data.commands);
-        world = data.world; commands = data.commands; turbo = Boolean(data.turbo);
+        classicWorld = data.world; commands = data.commands; turbo = Boolean(data.turbo);
         sound = Boolean(data.sound); archive = Boolean(data.archive); debug = Boolean(data.debug); selected = data.selected || '';
         if (Array.isArray(data.archiveEntries)) archiveEntries.push(...data.archiveEntries.filter(entry => typeof entry === 'string'));
-        cursor = { x: world.x, y: world.y };
+        restoreQuantum(data);
       }
     } catch { /* A fresh world remains available if storage is absent or invalid. */ }
+    world = quantumContext ? quantumWorld : classicWorld;
+    cursor = { x: world.x, y: world.y };
   }
-  function guarded(action) { try { action(); } catch (error) { status(error.message, true); if (mode === 'work') speak(tr(error.message)); } }
+  function restoreQuantum(data) {
+    // Work stored before KVANT has none of these fields and keeps the default VLQ city.
+    try {
+      if (typeof data.quantumCity === 'string') quantumWorld = Q.createCity(Q.parseArchitecture(data.quantumCity));
+      const pose = data.quantumPose;
+      if (pose) {
+        C.validateWorld({ cells: quantumWorld.cells, x: pose.x, y: pose.y, direction: pose.direction });
+        if (quantumWorld.cells[C.index(pose.x, pose.y)] !== C.WALL) Object.assign(quantumWorld, { x: pose.x, y: pose.y, direction: pose.direction });
+      }
+    } catch { quantumWorld = defaultQuantumWorld(); }
+    if (data.lastMode === 'quantum') { quantumContext = true; mode = 'quantum'; }
+  }
+  // Whole-dictionary checks before it is accepted. KAR encoding measures the 16 KiB limit;
+  // a dictionary with quantum commands cannot be KAR, so it is measured with every quantum
+  // word swapped for a classic one of the same encoded size.
+  function checkDictionary(list) {
+    C.validateCommands(list);
+    const classic = body => body.map(node => node.type === 'call'
+      ? (C.QUANTUM_PRIMITIVES.includes(node.name) ? { ...node, name: 'KROK' } : node)
+      : { ...node, ...(C.QUANTUM_CONDITIONS.includes(node.condition) ? { condition: 'ZED' } : {}), body: classic(node.body), ...(node.elseBody ? { elseBody: classic(node.elseBody) } : {}) });
+    C.encodeKar(list.map(command => ({ name: command.name, body: classic(command.body) })));
+  }
+  function useWorld(next) {
+    if (quantumContext) quantumWorld = next; else classicWorld = next;
+    world = next;
+  }
+  function guarded(action) { try { action(); } catch (error) { status(error.message, true); if (mode === 'work' || mode === 'quantum') speak(tr(error.message)); } }
   async function loadImages() {
     const entries = O.images.map(name => [name, `assets/icons/${name}.png`]);
     entries.push(['robot_body_keyed', 'assets/sprites/robot_body.png'], ['robot_animation_1_keyed', 'assets/sprites/robot_animation_1.png'], ['robot_animation_2_keyed', 'assets/sprites/robot_animation_2.png'], ['robot_animation_3_keyed', 'assets/sprites/robot_animation_3.png'], ['city_cursor_keyed', 'assets/sprites/city_cursor.png'], ['title_logo', 'assets/canvas/title_logo.png']);
@@ -117,6 +165,42 @@
       const image = new Image(); image.onload = () => { images[name] = image; resolve(); };
       image.onerror = () => reject(new Error(`Chybí bitmapa ${name}.`)); image.src = path;
     })));
+    for (const name of ['robot_body', 'robot_animation_1', 'robot_animation_2', 'robot_animation_3']) images[name + '_blue'] = blueCopy(images[name + '_keyed']);
+    // The direction arrow on Karel's chest sits on a patch of his yellow.
+    for (const name of ['direction_east', 'direction_north', 'direction_west', 'direction_south']) images[name + '_blue'] = blueCopy(images[name]);
+    images.tab_work_blue = blueCopy(images.tab_work);
+    // The tab's key hint reads F5: the 2 at columns 37-39, rows 1-5 becomes a 5.
+    const tab = images.tab_work_blue.getContext('2d');
+    tab.fillStyle = COLORS[7]; tab.fillRect(37, 1, 3, 5); tab.fillStyle = COLORS[8];
+    [7, 4, 6, 1, 6].forEach((row, dy) => { for (let dx = 0; dx < 3; dx++) if (row & (4 >> dx)) tab.fillRect(37 + dx, 1 + dy, 1, 1); });
+  }
+  // Karel's blue for KVANT; bright enough on the black city, the resonator strip and next to coins.
+  const KAREL_BLUE = '#64a0ff';
+  function blueCopy(source) {
+    // A copy of a bitmap with its yellow (#ffff52) pixels in KAREL_BLUE and the rest unchanged.
+    // file:// images taint the canvas, so pixels cannot be read back; compositing does it.
+    // Only yellow has red and green at 255 in these bitmaps: inverting and dodging turns
+    // that into a black (yellow) / white (everything else) mask, which then picks either
+    // the original pixel or the blue.
+    const { width: w, height: h } = source;
+    const layer = () => { const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; return canvas; };
+    const paint = (g, operation, style) => { g.globalCompositeOperation = operation; g.fillStyle = style; g.fillRect(0, 0, w, h); };
+    const mask = layer(), m = mask.getContext('2d');
+    paint(m, 'source-over', '#000'); m.drawImage(source, 0, 0);
+    paint(m, 'difference', '#fff');       // yellow: red = green = 0; others: red, green >= 41
+    paint(m, 'color-dodge', '#e6e6e6');   // threshold: anything above 25 becomes 255
+    paint(m, 'multiply', '#ffff00');      // drop blue, which cannot tell yellow from grey
+    paint(m, 'saturation', '#808080');    // grey from red and green: yellow 0, others 227
+    paint(m, 'color-dodge', '#e6e6e6');   // mask: yellow black, others white
+    const tint = layer(), t = tint.getContext('2d');
+    t.drawImage(mask, 0, 0); paint(t, 'difference', '#fff'); paint(t, 'multiply', KAREL_BLUE);
+    const out = layer(), o = out.getContext('2d');
+    paint(o, 'source-over', '#000'); o.drawImage(source, 0, 0);
+    o.globalCompositeOperation = 'multiply'; o.drawImage(mask, 0, 0);
+    o.globalCompositeOperation = 'lighter'; o.drawImage(tint, 0, 0);
+    o.globalCompositeOperation = 'destination-in'; o.drawImage(source, 0, 0);
+    o.globalCompositeOperation = 'source-over';
+    return out;
   }
   function fill(x, y, w, h, color) { ctx.fillStyle = COLORS[color] || color; ctx.fillRect(x, y, w, h); }
   function line(x1, y1, x2, y2, color) {
@@ -193,7 +277,7 @@
   }
   function image(name, x, y) { ctx.drawImage(images[name], x, y); }
   function transparentImage(name, x, y) {
-    ctx.drawImage(images[name + '_keyed'], x, y);
+    ctx.drawImage((quantumContext && images[name + '_blue']) || images[name + '_keyed'], x, y);
   }
   function button(id, label, icon, x, y, action, options = {}) {
     const w = options.width || (icon ? images[icon].width + 5 : 45), h = options.height || (icon ? images[icon].height + 5 : 45);
@@ -201,6 +285,7 @@
     if (!options.invisible) {
       frame(x, y, w, h, down);
       if (icon) image(icon, x + 3, y + 3);
+      else if (options.paint) options.paint(x, y);
       if (options.disabled) {
         ctx.save(); ctx.beginPath(); ctx.rect(x + 3, y + 3, w - 5, h - 5); ctx.clip();
         for (let n = -h; n < w + h; n += 8) { line(x + n, y, x + n + h, y + h, 15); line(x + n, y + h, x + n + h, y, 15); }
@@ -213,11 +298,14 @@
     panel(10, 10, 309, 417, 0);
     for (let x = 0; x <= 10; x++) line(14 + x * 30, 14, 14 + x * 30, 422, 8);
     for (let y = 0; y <= 12; y++) line(14, 14 + y * 34, 314, 14 + y * 34, 8);
+    if (world.quantum) drawGround();
     for (let x = 0; x < 10; x++) for (let y = 0; y < 12; y++) {
       const value = world.cells[C.index(x, y)], left = 15 + x * 30, top = 15 + y * 34;
       if (value === C.WALL) image('wall_tile', left, top);
       else for (let n = 1; n <= value; n++) fill(left + 1, top + 31 - 3 * n, 27, 2, 12);
     }
+    const coins = world.quantum ? coinLooks() : null;
+    if (coins) drawQubits(coins);
     if (mode === 'city') transparentImage('city_cursor', 22 + cursor.x * 30, 23 + cursor.y * 34);
     else {
       const x = 15 + world.x * 30, y = 15 + world.y * 34;
@@ -226,16 +314,126 @@
       const moving = animPose && performance.now() < animPose.mid;
       const ox = moving ? animPose.dx * 15 : 0, oy = moving ? animPose.dy * 17 : 0;
       transparentImage(moving ? animPose.pose : 'robot_body', x - ox, y - oy);
-      image(['direction_east', 'direction_north', 'direction_west', 'direction_south'][world.direction], x - ox + 9, y - oy + 14);
+      const arrow = ['direction_east', 'direction_north', 'direction_west', 'direction_south'][world.direction];
+      ctx.drawImage((quantumContext && images[arrow + '_blue']) || images[arrow], x - ox + 9, y - oy + 14);
+      // A carried coin travels in Karel's left hand (the free lower-left corner of his bitmap).
+      if (coins && world.carried >= 0) drawCoin(x - ox + 5, y - oy + 27, 5, coins[world.carried]);
     }
   }
+  // KVANT city pictures. Cell (x, y) spans 29 x 33 px from (15 + 30x, 15 + 34y).
+  const GROUNDS = { R: '#004850', Z: '#4a3a00' }, LINK_COLOR = '#d6cbb5', NUMBER_COLOR = '#a8a8a8';
+  const RIMS = ['#52ff52', '#ff55ff', '#52ffff', '#ffaa00', '#ffaaaa'];
+  const TINY_DIGITS = [[7,5,5,5,7], [2,6,2,2,7], [7,1,7,4,7], [7,1,7,1,7], [5,5,7,1,1], [7,4,7,1,7], [7,4,7,5,7], [7,1,2,2,2], [7,5,7,5,7], [7,5,7,1,7]];
+  const cellLeft = at => 15 + Math.floor(at / 12) * 30, cellTop = at => 15 + (at % 12) * 34;
+  function drawGround() {
+    // Resonator and gate-zone cells; the grid line between two cells of one kind is
+    // painted over, so a resonator reads as one continuous strip.
+    const { kinds } = world.arch;
+    kinds.forEach((kind, at) => {
+      const color = GROUNDS[kind]; if (!color) return;
+      const left = cellLeft(at), top = cellTop(at), right = at + 12 < 120 && kinds[at + 12] === kind, below = at % 12 < 11 && kinds[at + 1] === kind;
+      fill(left, top, 29, 33, color);
+      if (right) fill(left + 29, top, 1, 33, color);
+      if (below) fill(left, top + 33, 29, 1, color);
+      if (right && below && kinds[at + 13] === kind) fill(left + 29, top + 33, 1, 1, color);
+    });
+  }
+  function tinyNumber(value, x, y, color) {
+    ctx.fillStyle = color;
+    for (const digit of String(value)) {
+      TINY_DIGITS[digit].forEach((row, dy) => { for (let dx = 0; dx < 3; dx++) if (row & (4 >> dx)) ctx.fillRect(x + dx, y + dy, 1, 1); });
+      x += 4;
+    }
+  }
+  // Per qubit: filled share (0, 1, or 0.5 while undecided) and the rim colour of its entanglement group.
+  function coinLooks() {
+    const { state } = world, shares = world.arch.homes.map((_, q) => Q.probability(state, q));
+    if (!shares.includes(0.5)) return shares.map(share => ({ share, rim: '' }));
+    const ids = Q.groups(state), ranks = [...new Set(ids.filter(id => id >= 0))].sort((a, b) => a - b);
+    return shares.map((share, q) => ({ share, rim: ids[q] < 0 ? '' : RIMS[ranks.indexOf(ids[q]) % RIMS.length] }));
+  }
+  const linkLists = new WeakMap();
+  function drawQubits(coins) {
+    const { arch } = world;
+    if (!linkLists.has(arch)) linkLists.set(arch, Q.linkList(arch));
+    // Links: short bars across the shared border, from rim to rim of the coins they join.
+    for (const [a, b] of linkLists.get(arch)) {
+      const left = cellLeft(a), top = cellTop(a);
+      if (b === a + 1) fill(left + 13, top + 26, 2, 15, LINK_COLOR);
+      else fill(left + 24, top + 15, 11, 2, LINK_COLOR);
+    }
+    arch.homes.forEach((at, q) => tinyNumber(q + 1, cellLeft(at) + 1, cellTop(at) + 1, NUMBER_COLOR));
+    // A coin is a disc in its cell; under Karel it moves to the free lower-right corner.
+    const under = mode === 'city' ? -1 : C.index(world.x, world.y);
+    world.coins.forEach((at, q) => {
+      if (at < 0) return;
+      if (at === under) drawCoin(cellLeft(at) + 23, cellTop(at) + 27, 5, coins[q]);
+      else drawCoin(cellLeft(at) + 14, cellTop(at) + 16, 9, coins[q]);
+    });
+    if (coins.some(coin => coin.share === 0.5)) scheduleShimmer();
+  }
+  function scheduleShimmer() {
+    if (!shimmerTimer) shimmerTimer = setTimeout(() => { shimmerTimer = 0; render(); }, 200);
+  }
+  const coinSprites = new Map();
+  function coinSprite(r, share, step, ring, inside, rim) {
+    // Pixel coin: a ring, filled fully (1), not at all (0), or on one side of a diameter
+    // at angle step * 22.5 degrees (undecided); optionally a 2 px rim outside the ring.
+    const key = [r, share, step, ring, inside, rim].join();
+    if (coinSprites.has(key)) return coinSprites.get(key);
+    const pad = rim ? 2 : 0, size = 2 * (r + pad) + 1, c = r + pad, angle = step * Math.PI / 8;
+    const sprite = document.createElement('canvas'); sprite.width = sprite.height = size;
+    const g = sprite.getContext('2d');
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const dx = x - c, dy = y - c, d = Math.hypot(dx, dy);
+      let color = null;
+      if (d > r + .5) color = rim && d <= r + pad + .5 ? rim : null;
+      else if (d > r - 1) color = ring;
+      else if (share === 1 || (share === 0.5 && dx * Math.cos(angle) + dy * Math.sin(angle) >= 0)) color = inside;
+      if (color !== null) { g.fillStyle = COLORS[color] || color; g.fillRect(x, y, 1, 1); }
+    }
+    coinSprites.set(key, sprite);
+    return sprite;
+  }
+  function drawCoin(cx, cy, r, { share, rim = '' }, ring = 15, inside = 12) {
+    // An undecided coin turns its filled half slowly round (one turn in 3.2 s).
+    const step = share === 0.5 ? Math.floor(performance.now() / 200) % 16 : 0;
+    const sprite = coinSprite(r, share, step, ring, inside, rim);
+    ctx.drawImage(sprite, cx - (sprite.width >> 1), cy - (sprite.height >> 1));
+  }
+  // Icons of the KVANT buttons, under the label: a flipped coin, a spinning coin,
+  // two linked coins and an eye over a coin. Coins on buttons have a black ring.
+  const ZERO = { share: 0 }, ONE = { share: 1 }, HALF = { share: 0.5 };
+  const iconCoin = (cx, cy, r, look, step = 0) => ctx.drawImage(coinSprite(r, look.share, step, 0, 12, ''), cx - r, cy - r);
+  const QUANTUM_ICONS = {
+    OTOC(x, y) {   // full disc turned over into an empty ring
+      iconCoin(x + 11, y + 29, 7, ONE); iconCoin(x + 33, y + 29, 7, ZERO);
+      fill(x + 19, y + 26, 7, 1, 0); fill(x + 24, y + 25, 1, 3, 0); fill(x + 19, y + 32, 7, 1, 0); fill(x + 20, y + 31, 1, 3, 0);
+    },
+    ROZTOC(x, y) {   // half-filled coin between two motion arcs
+      iconCoin(x + 22, y + 29, 8, HALF, 2);
+      for (const [dx, side] of [[8, -1], [36, 1]]) {
+        fill(x + dx, y + 25, 1, 9, 0); fill(x + dx - side, y + 22, 1, 3, 0); fill(x + dx - side, y + 34, 1, 3, 0);
+      }
+    },
+    PROVAZ(x, y) {   // two coins joined by a line
+      iconCoin(x + 10, y + 29, 6, ONE); iconCoin(x + 34, y + 29, 6, ZERO);
+      fill(x + 17, y + 28, 11, 2, 0);
+    },
+    ZMER(x, y) {   // an eye over a coin
+      line(x + 13, y + 20, x + 17, y + 17, 0); line(x + 17, y + 17, x + 27, y + 17, 0); line(x + 27, y + 17, x + 31, y + 20, 0);
+      line(x + 13, y + 20, x + 17, y + 23, 0); line(x + 17, y + 23, x + 27, y + 23, 0); line(x + 27, y + 23, x + 31, y + 20, 0);
+      fill(x + 20, y + 18, 5, 5, 1); fill(x + 21, y + 19, 3, 3, 0);
+      iconCoin(x + 22, y + 34, 6, HALF, 4);
+    },
+  };
   function drawTabs() {
-    ['help', 'work', 'learn', 'city'].forEach((name, n) => {
+    TABS.forEach((name, n) => {
       const x = 10 + n * 55, y = 426;
       ctx.fillStyle = COLORS[7]; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 64, y); ctx.lineTo(x + 54, y + 35); ctx.lineTo(x + 9, y + 35); ctx.closePath(); ctx.fill();
       line(x, y, x + 64, y, 15); line(x, y, x + 9, y + 35, 15);
       line(x + 64, y, x + 54, y + 35, mode === name ? 0 : 8); line(x + 9, y + 35, x + 54, y + 35, mode === name ? 0 : 8);
-      image(`tab_${name}`, x + 14, y + 3);
+      image(name === 'quantum' ? 'tab_work_blue' : `tab_${name}`, x + 14, y + 3);
       button('mode-' + name, tw(MODE_NAMES[name]) + ` (F${n + 1})`, null, x + 5, y, () => switchMode(name), { invisible: true, width: 55, height: 36, active: mode === name, disabled: Boolean(draft) });
     });
   }
@@ -280,7 +478,7 @@
     ctx.save(); ctx.beginPath(); ctx.rect(14, 14, 301, 409); ctx.clip();
     const start = draft ? Math.max(0, lines.length - 48) : Math.min(viewScroll, Math.max(0, lines.length - 48));
     const shown = lines.slice(start, start + 48); let y = 422 - shown.length * 8;
-    shown.forEach(value => { const trimmed = value.trim(); text(value, 14, y, C.PRIMITIVES.includes(trimmed) ? 4 : /^(KDYZ|KONEC JINAK|KONEC)/.test(trimmed) ? 1 : /^(PRIKAZ|DOKUD|OPAKUJ)/.test(trimmed) ? 2 : 0); y += 8; });
+    shown.forEach(value => { const trimmed = value.trim(); text(value, 14, y, BASIC.includes(trimmed) ? 4 : /^(KDYZ|KONEC JINAK|KONEC)/.test(trimmed) ? 1 : /^(PRIKAZ|DOKUD|OPAKUJ)/.test(trimmed) ? 2 : 0); y += 8; });
     ctx.restore();
   }
   function drawFlowchart() {
@@ -331,7 +529,7 @@
     }
     function draw(node, x, y, width, color, shared = false) {
       if (node.type === 'call') {
-        text(tw(node.name).slice(0, Math.max(1, Math.floor((width - 8) / 8))), x + 4, y + 4, C.PRIMITIVES.includes(node.name) ? 4 : 0);
+        text(tw(node.name).slice(0, Math.max(1, Math.floor((width - 8) / 8))), x + 4, y + 4, BASIC.includes(node.name) ? 4 : 0);
       } else if (node.type === 'if') {
         const split = x + Math.floor(width * 0.55);
         const h = ROW + 1 + Math.max(stackHeight(node.body), stackHeight(node.elseBody || [])) + 1;
@@ -383,7 +581,7 @@
     source.slice(first, first + 4).forEach((value, n) => {
       const y = 397 + n * 11, trimmed = value.trim();
       if (first + n === current) fill(339, y - 2, 146, 11, 14);
-      text(value.slice(0, 18), 341, y, C.PRIMITIVES.includes(trimmed) ? 4 : /^(KDYZ|KONEC JINAK|KONEC)/.test(trimmed) ? 1 : /^(PRIKAZ|DOKUD|OPAKUJ)/.test(trimmed) ? 2 : 0);
+      text(value.slice(0, 18), 341, y, BASIC.includes(trimmed) ? 4 : /^(KDYZ|KONEC JINAK|KONEC)/.test(trimmed) ? 1 : /^(PRIKAZ|DOKUD|OPAKUJ)/.test(trimmed) ? 2 : 0);
     });
     ctx.restore();
     screen.dataset.debug = `${name}:${current}:${depth}`;
@@ -413,8 +611,13 @@
         disabled: !draft.pending || (['JE', 'NENI'].includes(name) ? draft.pending.kind === 'repeat' : draft.pending.stage !== 'condition'),
         active: ['JE', 'NENI'].includes(name) && draft.pending?.stage === 'condition' && (name === 'NENI') === draft.pending.negated,
       }));
-    } else if (baseMode === 'work') {
+    } else if (baseMode === 'work' || baseMode === 'quantum') {
       [['KROK','step'], ['VLEVOVBOK','turn_left'], ['POLOZ','put'], ['ZVEDNI','pick']].forEach(([name, icon], n) => main(name, name, icon, 358, 10 + n * 55, () => run(name)));
+      // KVANT: a 2 x 2 block of drawn buttons under ZVEDNI and KONEC, ending above the LADENI box (y 340).
+      if (baseMode === 'quantum') C.QUANTUM_PRIMITIVES.forEach((name, n) => {
+        const x = 358 + (n % 2) * 63, y = 230 + Math.floor(n / 2) * 55;
+        main(name, tw(name), null, x, y, () => run(name), { paint: (left, top) => { smallText(tw(name), left + 22, top + 5); QUANTUM_ICONS[name](left, top); } });
+      });
       main('save', tw('ULOZ') + ' (F6)', 'save', 421, 10, openSave); main('load', tw('NACTI') + ' (F7)', 'load', 421, 65, () => openFile(keys.control));
       // Under NACTI (ends at y=110): three text toggles a third of a bitmap button
       // high, 5 px apart, so KONEC lines up with ZVEDNI at y=175.
@@ -468,7 +671,7 @@
     else if (mode === 'learn') { if (view === 'flowchart' && !draft) drawFlowchart(); else drawSource(); }
     else drawCity();
     drawButtons(); drawDictionary(); drawTabs();
-    if (mode === 'work' && debug && debugAt) drawDebug();
+    if ((mode === 'work' || mode === 'quantum') && debug && debugAt) drawDebug();
     else {
       delete screen.dataset.debug;
       panel(335, 372, 154, 72, messageError ? 12 : 7);
@@ -479,15 +682,22 @@
     input.hidden = mode === 'city' || mode === 'help'; input.disabled = Boolean(execution);
     $('sample-button').disabled = Boolean(execution || draft);
     $('archive-export').hidden = archiveEntries.length === 0;
+    // Test hooks: the mode, and one character per house (0, 1, ? while undecided), c while carrying.
+    screen.dataset.mode = mode;
+    screen.dataset.qubits = quantumWorld.arch.homes.map((_, q) => Q.value(quantumWorld, q) ?? '?').join('') + (quantumWorld.carried >= 0 ? 'c' : '');
     syncControls();
   }
   function switchMode(next) {
     if (draft) return status('Nejdříve dokonči příkaz tlačítkem KONEC.');
     stop(false);
-    if (next === 'help') { previousMode = mode === 'help' ? previousMode : mode; helpPage = { work: 0, learn: 1, city: 2 }[previousMode]; }
+    if (next === 'help') { previousMode = mode === 'help' ? previousMode : mode; helpPage = { work: 0, learn: 1, city: 2, quantum: 0 }[previousMode]; }
     if ((mode === 'city' || (mode === 'help' && previousMode === 'city')) && next !== 'help') {
       if (world.cells[C.index(cursor.x, cursor.y)] !== C.WALL) { world.x = cursor.x; world.y = cursor.y; }
     }
+    // KVANT and PRÁCE choose the city; UČENÍ, MĚSTO and POMOC stay in the current one.
+    if (next === 'quantum') quantumContext = true;
+    if (next === 'work') quantumContext = false;
+    world = quantumContext ? quantumWorld : classicWorld;
     if (next === 'city' && mode !== 'help') cursor = { x: world.x, y: world.y };
     mode = next; dictionaryAction = ''; viewScroll = 0; debugAt = null;
     status(next === 'learn' ? 'Který příkaz se mám naučit (nebo vypsat)' : next === 'city' ? 'Zadej zdi a značky' : 'Zadej známý příkaz');
@@ -581,8 +791,9 @@
   }
   function startExecution(name) {
     if (draft) return acceptDraft(name);
-    if (mode !== 'work') switchMode('work');
-    stop(false); selected = C.PRIMITIVES.includes(name) ? selected : name;
+    const home = quantumContext ? 'quantum' : 'work';
+    if (mode !== home) switchMode(home);
+    stop(false); selected = BASIC.includes(name) ? selected : name;
     execution = C.execute(world, commands, name, keys); view = 'source'; sayName = tw(name); debugAt = null;
   }
   async function animate(token) {
@@ -611,7 +822,9 @@
   }
   function run(name) {
     if (execution) return;
-    name = C.resolve(name, [...C.PRIMITIVES, ...commands.map(c => c.name)]);
+    // The same names as C.execute resolves against, so a shortcut means one thing in both
+    // (in a quantum city P. is POLOZ or PROVAZ, so it is ambiguous).
+    name = C.resolve(name, [...C.PRIMITIVES, ...(world.quantum ? C.QUANTUM_PRIMITIVES : []), ...commands.map(c => c.name)]);
     startExecution(name); if (!execution) return;
     playing = true; status(`Provádím ${tw(name)}`); animate(runToken);
   }
@@ -637,7 +850,7 @@
   function finishDraft() {
     const candidate = { name: draft.name, body: draftState().body };
     const next = [...commands.filter(command => command.name !== candidate.name), candidate];
-    C.validateCommands(next); C.encodeKar(next);
+    checkDictionary(next);
     if (archive) archiveEntries.push(C.formatCommand(candidate));
     commands = next; selected = candidate.name; draft = null; persist(); status('Příkaz je naučený.');
   }
@@ -678,7 +891,7 @@
     if (execution) return;
     if (draft) return acceptDraft(name);
     selected = name; viewScroll = 0;
-    if (mode === 'work') run(name);
+    if (mode === 'work' || mode === 'quantum') run(name);
     else if (mode === 'learn') {
       if (dictionaryAction === 'delete') {
         const dependent = commands.find(c => c.name !== name && C.references(c.body).has(name));
@@ -723,7 +936,8 @@
     persist(); render();
   }
   function newCity() {
-    world = C.createWorld(); cursor = { x: 0, y: 11 }; persist(); status('Zadej zdi a značky');
+    // From KVANT the quantum city starts afresh from its architecture.
+    useWorld(quantumContext ? Q.createCity(quantumWorld.arch) : C.createWorld()); cursor = { x: world.x, y: world.y }; persist(); status('Zadej zdi a značky');
   }
   function openFile(append) {
     if (execution || draft) return;
@@ -756,7 +970,7 @@
   }
   function useExamples() {
     stop(false); draft = null;
-    world = C.createWorld(); world.cells = C.decodeMes(O.mes); commands = C.decodeKar(O.kar);
+    quantumContext = false; world = classicWorld = C.createWorld(); world.cells = C.decodeMes(O.mes); commands = C.decodeKar(O.kar);
     selected = 'SBIREJ'; scroll = 0; cursor = { x: 0, y: 11 }; mode = 'work'; dictionaryAction = '';
     persist(); status('Původní ukázka načtena. Zkus SBIREJ.');
   }
@@ -783,7 +997,7 @@
   });
   document.addEventListener('pointerup', () => { pressed = ''; drawing = false; pointerCell = ''; render(); });
   canvas.addEventListener('pointerdown', event => {
-    if (mode !== 'city') { if (mode === 'work' || mode === 'learn') input.focus(); return; }
+    if (mode !== 'city') { if (mode === 'work' || mode === 'learn' || mode === 'quantum') input.focus(); return; }
     screen.focus(); drawing = true; pointerCell = ''; canvas.setPointerCapture(event.pointerId); paintEvent(event);
   });
   canvas.addEventListener('pointermove', event => { if (drawing) paintEvent(event); });
@@ -799,7 +1013,7 @@
     keys.control = event.ctrlKey; keys.shift = event.shiftKey;
     if (event.key === 'Enter' && event.target === input) return;
     if (event.key === ' ' && event.target.classList.contains('screen-control')) return;
-    if (/^F[1-4]$/.test(event.key)) { event.preventDefault(); switchMode(['help','work','learn','city'][Number(event.key[1]) - 1]); return; }
+    if (/^F[1-5]$/.test(event.key)) { event.preventDefault(); switchMode(TABS[Number(event.key[1]) - 1]); return; }
     if (event.key === 'F6') { event.preventDefault(); openSave(); return; }
     if (event.key === 'F7') { event.preventDefault(); openFile(event.ctrlKey); return; }
     if (event.key === 'F8') { event.preventDefault(); toggleTurbo(); return; }
@@ -829,7 +1043,10 @@
         && event.target instanceof Element && !event.target.closest('input, textarea, dialog')) {
       event.preventDefault(); input.focus(); input.value += event.key;
     }
+    if (event.key === 'F5' && !screen.contains(event.target) && !document.querySelector('dialog[open]')) guarded(() => switchMode('quantum'));
   });
+  // F5 is the KVANT key: it never reloads the page, wherever the focus is.
+  window.addEventListener('keydown', event => { if (event.key === 'F5') event.preventDefault(); }, true);
   document.addEventListener('keyup', event => { keys.control = event.ctrlKey; keys.shift = event.shiftKey; });
   window.addEventListener('blur', () => { keys.control = false; keys.shift = false; });
   function refocusApp() { const target = mode === 'city' || mode === 'help' || execution ? screen : input; target.focus(); }
@@ -856,12 +1073,12 @@
   $('sample-button').onclick = () => { guarded(useExamples); hideInfo(); };
   $('archive-export').onclick = () => { download(archiveEntries.join('\n\n'), 'ARCHIV.TXT', 'text/plain;charset=utf-8'); hideInfo(); };
   $('speech-test').onclick = () => speakSample();
-  $('reset-button').onclick = () => { stop(false); draft = null; commands = []; world = C.createWorld(); selected = ''; mode = 'work'; cursor = { x: 0, y: 11 }; persist(); status('Nová práce.'); hideInfo(); };
+  $('reset-button').onclick = () => { stop(false); draft = null; commands = []; quantumContext = false; world = classicWorld = C.createWorld(); quantumWorld = defaultQuantumWorld(); selected = ''; mode = 'work'; cursor = { x: 0, y: 11 }; persist(); status('Nová práce.'); hideInfo(); };
   document.querySelectorAll('[data-close]').forEach(button => button.onclick = () => $(button.dataset.close).close());
   $('editor-form').addEventListener('submit', event => {
     event.preventDefault();
     try {
-      const parsed = C.parseSource(tc($('source-editor').value)); C.validateCommands(parsed); C.encodeKar(parsed);
+      const parsed = C.parseSource(tc($('source-editor').value)); checkDictionary(parsed);
       if (archive) archiveEntries.push(C.formatSource(parsed));
       commands = parsed; draft = null; selected = commands[0]?.name || ''; persist(); $('editor-dialog').close(); switchMode('learn'); status('Příkazy uloženy. Přepni do PRÁCE.');
     } catch (error) { $('editor-error').textContent = tr(error.message); }
@@ -893,7 +1110,7 @@
           const data = JSON.parse(await file.text()); parsed = Array.isArray(data) ? data : data.commands;
         } else parsed = C.parseSource(await file.text());
         const next = appendImport ? [...commands.filter(command => !parsed.some(c => c.name === command.name)), ...parsed] : parsed;
-        C.validateCommands(next); C.encodeKar(next); commands = next; selected = commands[0]?.name || ''; scroll = 0;
+        checkDictionary(next); commands = next; selected = commands[0]?.name || ''; scroll = 0;
       }
       persist(); status(`Načteno: ${file.name}`);
     } catch (error) { status(error.message, true); }

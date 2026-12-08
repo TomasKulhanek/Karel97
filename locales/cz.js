@@ -15,6 +15,7 @@
     OPRAV: 'OPRAV', KOPENOGRAM: 'KOPENOGRAM', ARCHIV: 'ARCHIV', CHYBA: 'CHYBA',
     ULOZ: 'ULOŽ', NACTI: 'NAČTI', PRIPOJ: 'PRIPOJ', TURBO: 'TURBO', ZVUK: 'ZVUK', NOVE: 'NOVE', LADENI: 'LADĚNÍ',
     PRACE: 'PRÁCE', UCENI: 'UČENÍ', MESTO: 'MĚSTO', POMOC: 'POMOC',
+    OTOC: 'OTOC', ROZTOC: 'ROZTOC', PROVAZ: 'PROVAZ', ZMER: 'ZMER', QUBIT: 'QUBIT', KVANT: 'KVANT',
   },
   /* Status, message and error sentences. Czech text is canonical; phrases may
      contain '{0}' placeholders for interpolated command or file names. */
@@ -79,7 +80,7 @@
     exitTitle: 'Karel má hotovo.',
     exitText: 'Práce je uložená v tomto prohlížeči. Můžeš zavřít tuto stránku nebo pokračovat.',
     exitContinue: 'Pokračovat',
-    screenAria: 'Pracovní plocha Karla. F1 pomoc, F2 práce, F3 učení, F4 město.',
+    screenAria: 'Pracovní plocha Karla. F1 pomoc, F2 práce, F3 učení, F4 město, F5 kvant.',
     canvasAria: 'Město robota, ovládací tlačítka a slovník příkazů',
     inputAria: 'Příkaz pro Karla',
   },

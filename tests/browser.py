@@ -22,7 +22,7 @@ with sync_playwright() as playwright:
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto((ROOT / 'index.html').as_uri())
     expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz')
-    expect(page.locator('.screen-control')).to_have_count(16)
+    expect(page.locator('.screen-control')).to_have_count(17)
     expect(page.locator('#info-panel')).to_be_hidden()
     page.screenshot(path=str(OUTPUT / 'web-work.png'), full_page=True)
 

@@ -14,6 +14,7 @@
     OPRAV: 'EDIT', KOPENOGRAM: 'FLOWCHART', ARCHIV: 'ARCHIVE', CHYBA: 'UNDO',
     ULOZ: 'SAVE', NACTI: 'LOAD', PRIPOJ: 'APPEND', TURBO: 'TURBO', ZVUK: 'SOUND', NOVE: 'NEW', LADENI: 'DEBUG',
     PRACE: 'WORK', UCENI: 'LEARNING', MESTO: 'CITY', POMOC: 'HELP',
+    OTOC: 'FLIP', ROZTOC: 'TOSS', PROVAZ: 'LINK', ZMER: 'MEASURE', QUBIT: 'QUBIT', KVANT: 'QUANTUM',
   },
   phrases: {
     'Zadej známý příkaz': 'Enter a known command',
@@ -115,6 +116,16 @@
     'KAR: nedokončený blok.': 'KAR: unfinished block.',
     'KAR: data za koncem příkazu.': 'KAR: data beyond the command end.',
     'Příliš hluboké vnoření (1280 rámců).': 'Nesting too deep (1280 frames).',
+    /* KVANT: the quantum city's rules (js/quantum.js, js/core.js). */
+    'Tady není qubit.': 'There is no qubit here.',
+    'Přede mnou není qubit.': 'There is no qubit in front of me.',
+    'Tyto qubity nejsou propojeny.': 'These qubits are not linked.',
+    'Rezonátor je obsazen.': 'The resonator is occupied.',
+    'Sem qubit položit nemohu.': 'I cannot put a qubit here.',
+    'V tomto městě se qubity nepřesouvají.': 'Qubits do not move in this city.',
+    'Tento příkaz umím jen v kvantovém městě.': 'I can do this command only in a quantum city.',
+    'Už nesu qubit.': 'I am already carrying a qubit.',
+    'Na qubit značku položit nemohu.': 'I cannot put a marker on a qubit.',
   },
   help: [
     ['Karel is in Work mode:', 'STEP     steps in arrow direction\nTURNLEFT rotation to the left\nPUT      puts one marker\nPICK     picks one marker\n\nSAVE     downloads the KAR file\nLOAD     opens the KAR file\nAPPEND   appends a dictionary\nTURBO F8 higher speed\nSOUND F9 sound and speech on\nDEBUG F10 shows program lines\n\nCommands can be given by mouse\nor typed and finished by Enter.\nDot shortcut ST. means STEP.\n\nShift speeds up the run.\nEsc interrupts the running\ncommand. The dictionary on the\nright is alphabetical.'],
@@ -173,7 +184,7 @@
     exitTitle: 'Karel is done.',
     exitText: 'The work is saved in this browser. You can close the page or continue.',
     exitContinue: 'Continue',
-    screenAria: 'Karel work area. F1 help, F2 work, F3 learning, F4 city.',
+    screenAria: 'Karel work area. F1 help, F2 work, F3 learning, F4 city, F5 quantum.',
     canvasAria: 'Robot city, control buttons and the command dictionary',
     inputAria: 'Command for Karel',
   },
