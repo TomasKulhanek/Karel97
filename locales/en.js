@@ -126,6 +126,12 @@
     'Tento příkaz umím jen v kvantovém městě.': 'I can do this command only in a quantum city.',
     'Už nesu qubit.': 'I am already carrying a qubit.',
     'Na qubit značku položit nemohu.': 'I cannot put a marker on a qubit.',
+    /* KVANT dictionaries: saving, loading and restoring (js/core.js, js/app.js). */
+    'Slovník obsahuje kvantové příkazy, původní Karel ho nepřečte.': 'The dictionary holds quantum commands; the original Karel cannot read it.',
+    'Soubor stažen bez kvantových příkazů: {0}.': 'The file was downloaded without the quantum commands: {0}.',
+    'Přejmenoval jsem příkazy: {0}.': 'I renamed commands: {0}.',
+    'Neplatný slovník.': 'Invalid dictionary.',
+    'Uložené příkazy jsou poškozené; slovník začíná prázdný.': 'The stored commands are damaged; the dictionary starts empty.',
     /* KVANT state panel and the architecture chooser (js/app.js). */
     'NULUJ': 'RESET',
     'Počítač': 'Machine',
@@ -152,6 +158,7 @@
     ['Karel is in City mode:', 'The city has 10 x 12 cells.\nA cell is a wall or holds\n0 to 9 markers.\n\nPick a tool and draw with the\nmouse. The right button erases.\n\nArrows   move the cursor\nZ        wall\nX        erase\nP        put a marker\nU        pick a marker\n0 to 9   set the count\nN        new empty city\n\nSAVE / F6 downloads the MES.\nLOAD / F7 opens a MES file.\n\nAfter switching to Work, Karel\nstands at the cursor position.'],
     ['Conditions:', 'WALL     wall ahead of Karel\nMARKER   at least one marker\nFULL     nine markers\nNORTH    direction up\nEAST     direction right\nWEST     direction left\nSOUTH    direction down\nRANDOM   random yes/no (1:1)\nPRESSED  you hold the Ctrl key\n\nIS tests the condition as is.\nISNT reverses the condition.\n\nWHILE tests the condition\nbefore every repetition.\n\nInto a wall or out of the city\nKarel cannot step.'],
     ['Karel 97 in the browser:', 'HTML + JavaScript + CSS.\nNo installation, no server.\n\n45 bitmaps come directly from\nthe original KAREL.EXE.\n\nSupported files:\nMES - original cities\nKAR - original dictionaries\nTXT - textual command source\n\nThe work is saved automatically\nin this browser.\nSAVE creates a portable file.\n\nOriginal programs:\nTomas Kulhanek, 1997\nMartin Javorek, 1996\nJaroslav Kroczek, 1996\n\nHelp pages: PgUp/PgDown.'],
+    ['Karel is in Quantum mode:', 'Qubits are coins in numbered houses.\nAn empty ring is 0, a full disc 1,\na partly full coin spins: it is\n0 and 1 at once. Linked coins\nshare a coloured rim.\n\nFLIP turns the coin over: 0 and 1\nTOSS spins the coin; a second\nTOSS brings it back\nLINK if the coin under Karel is 1,\nflips the coin ahead of him\nMEASURE looks: it falls to 0 or 1\n\nQUBIT is Karel on a qubit?\nMARKER on a qubit measures it.\n\nRESET puts every coin back to 0.\nMACHINE picks the quantum computer.\nIn City the QUBIT tool (Q) adds\nand removes houses. F2 returns to\nthe classic Work.'],
   ],
   gui: {
     title: 'Karel 97 — robot in a browser',
@@ -199,6 +206,9 @@
     saveDictionaryTitle: 'Save the dictionary',
     saveDescription: 'The file can also be opened in the original DOS program.',
     saveArchitectureDescription: 'The quantum city as a text file that can be edited and loaded again. The original DOS program cannot read it.',
+    saveQuantumNote: 'The dictionary holds quantum commands ({0}); the original DOS program cannot read it. Save the whole dictionary as text, which this program loads again, or as a KAR with only the commands that use nothing quantum.',
+    saveText: 'Whole dictionary as text',
+    saveKarClassic: 'KAR without quantum commands',
     fileName: 'File name',
     download: 'Download the file',
     exitTitle: 'Karel is done.',

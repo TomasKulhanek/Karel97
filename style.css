@@ -52,6 +52,7 @@ textarea { width: 100%; resize: vertical; padding: 16px; border: 1px solid #6370
 .architecture-list span { color: var(--muted); font-size: 12px; line-height: 1.4; }
 #save-name { display: block; width: 100%; padding: 8px; margin-top: 6px; border: 1px solid #63705f; background: #141f1b; color: var(--ink); }
 #save-dialog label { display: block; margin-top: 18px; }
+.save-note { color: #ffd98a !important; line-height: 1.5; }
 .form-error { color: #ffb09d !important; min-height: 18px; }
 @media (max-width: 650px) {
   #info-panel { right: 8px; left: 8px; width: auto; }

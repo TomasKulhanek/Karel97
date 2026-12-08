@@ -52,6 +52,7 @@ The original executable and supplied example files are retained in the project r
 | **UČENÍ / F3** | Guided command construction, undo, recursive calls, nested IF/WHILE/REPEAT, text editing, dependency-aware deletion, structural flowcharts, archive export |
 | **MĚSTO / F4** | 10×12 city, walls, 0–9 markers per cell, pointer/drag and keyboard editing, cursor positioning, clear/load/save |
 | **POMOC / F1** | Help pages, navigated with PgUp/PgDown or the mouse wheel |
+| **KVANT / F5** | Quantum city with qubits drawn as coins, four quantum commands, the `QUBIT` condition, a state panel and a choice of quantum computers (see below) |
 
 Open the **(i)** corner icon and click **Načíst původní ukázku** to load the
 supplied `KAREL.MES` and `VZOR.KAR`.
@@ -102,11 +103,49 @@ is unchanged.
 - Work is automatically saved in browser local storage where available.
 - **Nová práce** (in the **(i)** panel) resets the world and dictionary. Download any work you want to keep first.
 
+### KVANT — the quantum mode
+
+**F5** (or the fifth tab) switches to KVANT, the quantum counterpart of PRÁCE; it never
+reloads the page, and **F2** returns to the classic city exactly as it was left. Karel
+turns blue. The quantum city and the classic city are separate, each with its own
+position of Karel; the dictionary is shared.
+
+- **Qubits** are coins in numbered houses: an empty ring is 0, a full disc 1, a partly
+  filled coin is undecided (its filling is the chance of 1); coins linked together
+  share a coloured rim. The engine computes the true joint state, entanglement included.
+- **Four commands** act on the coin under Karel: `OTOC` (FLIP, X gate), `ROZTOC`
+  (TOSS, Hadamard), `PROVAZ` (LINK, CNOT onto the coin ahead along a link) and `ZMER`
+  (MEASURE). The condition `QUBIT` asks whether a coin lies under Karel; `ZNACKA` on a
+  coin measures it. A command that uses them stops in classic PRÁCE with
+  *Tento příkaz umím jen v kvantovém městě.*
+- **State panel** under the dictionary: amplitude bars for up to four undecided
+  qubits, probability bars for more; **NULUJ** (RESET) returns every coin to 0.
+- **Cities** (the machine button opens the chooser): `LABORATOR` (three qubits),
+  `RADA` (a row of twelve), `VLQ` (the Ostrava VLQ machine, 24 qubits around a
+  resonator; the default) and `MRIZKA` (a 10×12 grid). Their text lives in
+  `js/architectures.js`.
+- **UČENÍ and MĚSTO from KVANT** add the quantum buttons, and in MĚSTO the `QUBIT`
+  tool (key **Q**) places and removes houses. ULOŽ/NAČTI there use the architecture
+  text format (`MESTO-<name>.TXT`); NAČTI also takes a classic `.MES` as a layout
+  without qubits. **F1** from KVANT opens the KVANT help page.
+- **Saving a dictionary** without quantum commands is unchanged and byte-identical
+  `.KAR`. With quantum commands the save dialog explains that the DOS program cannot
+  read them and offers the whole dictionary as source text `PRIKAZY.TXT` (default),
+  or a `.KAR` of only the commands that reach nothing quantum, naming what was left out.
+- **Older dictionaries** that define a command named `OTOC`, `ROZTOC`, `PROVAZ`,
+  `ZMER`, `QUBIT` or `KVANT` are renamed `NAME_K` (`_K2` … if taken), with every call,
+  on KAR, TXT and JSON import and when stored work is restored; the status line lists
+  the renames.
+- The quantum city layout, Karel's pose in it and whether KVANT was the last mode are
+  remembered with the rest of the work; the coins' state is not, they start at 0.
+
 ## Code and analysis
 
 | File | Purpose |
 | --- | --- |
 | `js/core.js` | Pure world model, parser, formatter, interpreter, MES/KAR codecs |
+| `js/quantum.js` | Qubit engine (stabilizer tableau), quantum city, architecture text format |
+| `js/architectures.js` | Text of the four built-in quantum cities |
 | `js/app.js` | Canvas rendering, accessible button overlays, teaching UI, browser integration, localization edge |
 | `js/original-data.js` | Generated local copies of original example bytes and glyph data |
 | `locales/cz.js`, `locales/en.js` | Locale data: words, sentences, help pages, and panel/dialog strings (Czech is the canonical template) |
@@ -148,16 +187,20 @@ automatically.
 ## Verification
 
 ```sh
-npm test                       # 17 model, language, recursion, format, and debug-position checks
-python3 -m pip install playwright
-python3 tests/browser.py        # Chrome end-to-end checks, opening file:// directly
+npm test                       # 44 checks: 20 model/language/format, 12 qubit engine, 12 KVANT commands
+python3 -m pip install playwright pillow
+python3 tests/browser.py        # 13 Chrome end-to-end checks, opening file:// directly
+python3 tests/browser_kvant.py  # 29 KVANT end-to-end checks
 ```
 
 The browser check uses `/usr/bin/google-chrome`; override it with `CHROME_PATH`.
 It verifies graphical loading, movement, city editing, genuine DOS file imports,
 recursive example execution, guided teaching, undo, editing, flowcharts, stepping,
 downloads, reload persistence, infinite-loop cancellation, the English localization,
-the debug view, and a mobile viewport.
+the debug view, and a mobile viewport. `browser_kvant.py` covers the KVANT mode: F5
+without reload, the commands and their animations, the state panel, the chooser,
+UČENÍ and MĚSTO from KVANT, architecture files, quantum dictionary saving, the `_K`
+renames on import and restore, and the KVANT help page in both languages.
 Screenshots and results are in [`artifacts/`](artifacts/).
 
 A newly encoded dictionary containing **WEBTEST** was also loaded and executed

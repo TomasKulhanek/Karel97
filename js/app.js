@@ -127,19 +127,34 @@
     const { arch, cells } = quantumWorld;
     return { ...arch, cells: cells.map((value, at) => arch.kinds[at] === '.' ? value : arch.cells[at]) };
   }
+  // Returns the start-up status as [text, error]: renamed commands or a damaged dictionary.
   function restore() {
+    let notice = ['Zadej známý příkaz', false];
     try {
       const data = JSON.parse(localStorage.getItem(STORAGE));
       if (data?.version === 1) {
-        C.validateWorld(data.world); C.validateCommands(data.commands);
-        classicWorld = data.world; commands = data.commands; turbo = Boolean(data.turbo);
+        try { C.validateWorld(data.world); classicWorld = data.world; } catch { /* The fresh city stays; the rest still restores. */ }
+        turbo = Boolean(data.turbo);
         sound = Boolean(data.sound); archive = Boolean(data.archive); debug = Boolean(data.debug); selected = data.selected || '';
         if (Array.isArray(data.archiveEntries)) archiveEntries.push(...data.archiveEntries.filter(entry => typeof entry === 'string'));
+        // The dictionary restores on its own, so damaged commands never cost the city (nor the reverse).
+        const renames = [];
+        try {
+          commands = storedCommands(() => data.commands ?? [], renames);
+          if (renames.length) {
+            selected = renames.find(([from]) => from === selected)?.[1] ?? selected;
+            notice = [renameNotice(renames), false]; persist();
+          }
+        } catch {
+          try { commands = C.validateCommands(data.commands ?? []); }   // should renaming itself ever fail
+          catch { commands = []; selected = ''; notice = ['Uložené příkazy jsou poškozené; slovník začíná prázdný.', true]; }
+        }
         restoreQuantum(data);
       }
     } catch { /* A fresh world remains available if storage is absent or invalid. */ }
     world = quantumContext ? quantumWorld : classicWorld;
     cursor = { x: world.x, y: world.y };
+    return notice;
   }
   function restoreQuantum(data) {
     // Work stored before KVANT has none of these fields and keeps the default VLQ city.
@@ -173,6 +188,13 @@
       : { ...node, ...(C.QUANTUM_CONDITIONS.includes(node.condition) ? { condition: 'ZED' } : {}), body: classic(node.body), ...(node.elseBody ? { elseBody: classic(node.elseBody) } : {}) });
     C.encodeKar(list.map(command => ({ name: command.name, body: classic(command.body) })));
   }
+  // Commands from a JSON file or from stored work are untrusted: any shape the core cannot
+  // walk (null entries, nodes without a body, bad JSON) ends in one Czech message.
+  function storedCommands(read, renames) {
+    try { return C.validateCommands(C.renameClashes(read(), renames)); }
+    catch (error) { throw error instanceof C.KarelError ? error : new C.KarelError('Neplatný slovník.'); }
+  }
+  const renameNotice = renames => `Přejmenoval jsem příkazy: ${renames.map(([from, to]) => `${from} → ${to}`).join(', ')}.`;
   function useWorld(next) {
     if (quantumContext) quantumWorld = next; else classicWorld = next;
     world = next;
@@ -862,9 +884,10 @@
     $('archive-export').hidden = archiveEntries.length === 0;
     // Test hooks: the mode; one character per house (0, 1, ? while undecided), c while carrying;
     // the amplitudes (up to 4 undecided) or p: and the probabilities of the undecided houses;
-    // the group id per house; the running coin animation.
+    // the group id per house; the running coin animation; the title of the shown help page.
     const round = value => String(Number(value.toFixed(3)));
     screen.dataset.mode = mode;
+    if (mode === 'help') screen.dataset.help = locale.help[helpPage][0]; else delete screen.dataset.help;
     screen.dataset.qubits = summary.shares.map(share => share === 0.5 ? '?' : share).join('') + (quantumWorld.carried >= 0 ? 'c' : '');
     screen.dataset.amplitudes = summary.amplitudes ? summary.amplitudes.map(round).join(',') : summary.panel.length ? 'p:' + summary.panel.map(q => round(summary.shares[q])).join(',') : '';
     screen.dataset.groups = summary.groups.join(',');
@@ -874,7 +897,7 @@
   function switchMode(next) {
     if (draft) return status('Nejdříve dokonči příkaz tlačítkem KONEC.');
     stop(false);
-    if (next === 'help') { previousMode = mode === 'help' ? previousMode : mode; helpPage = { work: 0, learn: 1, city: 2, quantum: 0 }[previousMode]; }
+    if (next === 'help') { previousMode = mode === 'help' ? previousMode : mode; helpPage = { work: 0, learn: 1, city: 2, quantum: 5 }[previousMode]; }
     if ((mode === 'city' || (mode === 'help' && previousMode === 'city')) && next !== 'help') {
       if (world.cells[C.index(cursor.x, cursor.y)] !== C.WALL) { world.x = cursor.x; world.y = cursor.y; }
     }
@@ -1226,11 +1249,28 @@
     if (execution || draft) return;
     // A quantum city is written as architecture text, never as MES.
     const city = mode === 'city' || (mode === 'help' && previousMode === 'city');
-    saveKind = city ? (quantumContext ? 'txt' : 'mes') : 'kar';
+    // A dictionary with quantum commands cannot be KAR: the default is the whole dictionary as
+    // source text (saveKind 'source'); a KAR of only the classic commands is the second choice.
+    const reaching = city ? new Set() : C.quantumCommands(commands);
+    const quantum = commands.filter(command => reaching.has(command.name)).map(command => command.name);
+    saveKind = city ? (quantumContext ? 'txt' : 'mes') : quantum.length ? 'source' : 'kar';
     $('save-title').textContent = locale.gui[city ? 'saveCityTitle' : 'saveDictionaryTitle'];
     $('save-description').textContent = locale.gui[saveKind === 'txt' ? 'saveArchitectureDescription' : 'saveDescription'];
-    $('save-name').value = saveKind === 'txt' ? `MESTO-${quantumWorld.arch.name}.TXT` : saveKind === 'mes' ? 'MESTO.MES' : 'SLOVNIK.KAR';
+    $('save-description').hidden = saveKind === 'source';
+    $('save-quantum-note').textContent = locale.gui.saveQuantumNote.replace('{0}', quantum.join(', '));
+    $('save-quantum-note').hidden = $('save-text').hidden = $('save-kar-classic').hidden = saveKind !== 'source';
+    $('save-download').hidden = saveKind === 'source';
+    $('save-kar-classic').disabled = quantum.length === commands.length;
+    $('save-name').value = saveKind === 'txt' ? `MESTO-${quantumWorld.arch.name}.TXT` : saveKind === 'mes' ? 'MESTO.MES' : saveKind === 'source' ? 'PRIKAZY.TXT' : 'SLOVNIK.KAR';
     $('save-dialog').showModal(); $('save-name').focus();
+  }
+  // The name typed in the save dialog with the given extension (PRIKAZY.TXT -> PRIKAZY.KAR).
+  function saveName(extension) {
+    const name = $('save-name').value.trim().replace(/[\\/:*?"<>|]/g, '_') || 'PRIKAZY';
+    return name.toLowerCase().endsWith('.' + extension) ? name : name.replace(/\.[a-z0-9]{1,4}$/i, '') + '.' + extension.toUpperCase();
+  }
+  function downloadArchive() {
+    if (archive && archiveEntries.length) download(archiveEntries.join('\n\n'), 'ARCHIV.TXT', 'text/plain;charset=utf-8');
   }
   function download(bytes, filename, mime = 'application/octet-stream') {
     const link = document.createElement('a'), url = URL.createObjectURL(new Blob([bytes], { type: mime }));
@@ -1370,12 +1410,26 @@
   $('export-source').onclick = () => download($('source-editor').value, 'PRIKAZY.TXT', 'text/plain;charset=utf-8');
   $('save-form').addEventListener('submit', event => {
     event.preventDefault(); guarded(() => {
+      if (saveKind === 'source') {
+        download(C.formatSource(commands), saveName('txt'), 'text/plain;charset=utf-8'); $('save-dialog').close(); status('Soubor stažen.');
+        return downloadArchive();
+      }
       const bytes = saveKind === 'txt' ? Q.formatArchitecture(quantumLayout()) : saveKind === 'mes' ? C.encodeMes(world) : C.encodeKar(commands);
       let filename = $('save-name').value.trim().replace(/[\\/:*?"<>|]/g, '_');
       if (!filename.toLowerCase().endsWith('.' + saveKind)) filename += '.' + saveKind.toUpperCase();
       download(bytes, filename, saveKind === 'txt' ? 'text/plain;charset=utf-8' : undefined); $('save-dialog').close(); status('Soubor stažen.');
-      if (archive && archiveEntries.length && saveKind === 'kar') download(archiveEntries.join('\n\n'), 'ARCHIV.TXT', 'text/plain;charset=utf-8');
+      if (saveKind === 'kar') downloadArchive();
     });
+  });
+  // The form's one submit button stays hidden for a quantum dictionary; Enter and this button
+  // both submit, and saveKind 'source' downloads the whole dictionary as text.
+  $('save-text').onclick = () => $('save-form').requestSubmit();
+  // The DOS-compatible part of a quantum dictionary: every command that reaches no quantum word.
+  $('save-kar-classic').onclick = () => guarded(() => {
+    const quantum = C.quantumCommands(commands), left = commands.filter(command => quantum.has(command.name)).map(command => command.name);
+    download(C.encodeKar(commands.filter(command => !quantum.has(command.name))), saveName('kar')); $('save-dialog').close();
+    status(`Soubor stažen bez kvantových příkazů: ${left.join(', ')}.`);
+    downloadArchive();
   });
   $('file-input').addEventListener('change', async event => {
     const file = event.target.files[0]; if (!file) return;
@@ -1399,13 +1453,16 @@
         }
         cursor = { x: world.x, y: world.y }; mode = 'city';
       } else {
-        let parsed;
-        if (/\.kar$/i.test(file.name)) parsed = C.decodeKar(await file.arrayBuffer());
+        // Commands named like a quantum keyword come back renamed NAME_K, with every call to them.
+        let parsed; const renames = [];
+        if (/\.kar$/i.test(file.name)) parsed = C.decodeKar(await file.arrayBuffer(), { renames });
         else if (/\.json$/i.test(file.name)) {
-          const data = JSON.parse(await file.text()); parsed = Array.isArray(data) ? data : data.commands;
-        } else parsed = C.parseSource(await file.text());
+          const text = await file.text();
+          parsed = storedCommands(() => { const data = JSON.parse(text); return Array.isArray(data) ? data : data.commands; }, renames);
+        } else parsed = C.parseSource(await file.text(), { renames });
         const next = appendImport ? [...commands.filter(command => !parsed.some(c => c.name === command.name)), ...parsed] : parsed;
         checkDictionary(next); commands = next; selected = commands[0]?.name || ''; scroll = 0;
+        if (renames.length) { persist(); return status(renameNotice(renames)); }
       }
       persist(); status(`Načteno: ${file.name}`);
     } catch (error) { status(error.message, true); }
@@ -1415,6 +1472,6 @@
     document.documentElement.lang = lang === 'cz' ? 'cs' : lang;
     document.title = locale.gui.title;
     if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = () => { voice = null; voiceReady = null; speechLine(); };
-    restore(); await loadImages(); resize(); status('Zadej známý příkaz'); input.focus(); tryFullscreen();
+    const [notice, damaged] = restore(); await loadImages(); resize(); status(notice, damaged); input.focus(); tryFullscreen();
   } catch (error) { $('accessible-status').textContent = tr(`Grafiku se nepodařilo načíst: ${tr(error.message)}`); }
 })();

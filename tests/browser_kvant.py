@@ -436,6 +436,130 @@ with sync_playwright() as playwright:
     wait_stored('s.quantumCells[4 * 12 + 11] === 0')
     print('PASS runtime markers on resonator cells are kept across a reload')
 
+    # Saving a dictionary with quantum commands: a note, the whole dictionary as text, or a KAR without them.
+    screen.press('F3')
+    click('edit')
+    click('command-STARY')
+    page.locator('#source-editor').fill('PRIKAZ Q OTOC KONEC PRIKAZ D KROK KONEC')
+    page.locator('#editor-form button[type=submit]').click()
+    expect(page.locator('#editor-dialog')).not_to_be_visible()
+    wait_stored("s.commands.map(c => c.name).join() === 'Q,D'")
+    screen.press('F5')
+    expect(screen).to_have_attribute('data-mode', 'quantum')
+    screen.press('F6')
+    expect(page.locator('#save-dialog')).to_be_visible()
+    expect(page.locator('#save-quantum-note')).to_be_visible()
+    expect(page.locator('#save-quantum-note')).to_contain_text('Q')
+    expect(page.locator('#save-description')).to_be_hidden()
+    expect(page.locator('#save-name')).to_have_value('PRIKAZY.TXT')
+    page.screenshot(path=str(OUTPUT / 'web-kvant-save.png'), full_page=True)
+    with page.expect_download() as info:
+        page.locator('#save-text').click()
+    assert info.value.suggested_filename == 'PRIKAZY.TXT', info.value.suggested_filename
+    text = Path(info.value.path()).read_text(encoding='utf-8')
+    assert 'PRIKAZ Q' in text and 'PRIKAZ D' in text, text
+    expect(page.locator('#save-dialog')).not_to_be_visible()
+    screen.press('F6')
+    with page.expect_download() as info:
+        page.locator('#save-kar-classic').click()
+    assert info.value.suggested_filename == 'PRIKAZY.KAR', info.value.suggested_filename
+    kar = list(Path(info.value.path()).read_bytes())
+    assert page.evaluate('bytes => KarelCore.decodeKar(bytes).map(c => c.name)', kar) == ['D']
+    expect(page.locator('#accessible-status')).to_have_text('Soubor stažen bez kvantových příkazů: Q.')
+    set_language('en')
+    expect(page.locator('#accessible-status')).to_have_text('The file was downloaded without the quantum commands: Q.')
+    set_language('cz')
+    print('PASS a quantum dictionary saves as PRIKAZY.TXT, or as a KAR of the classic commands naming what was left out')
+
+    # A classic dictionary keeps the classic dialog and the byte-identical KAR.
+    screen.press('F3')
+    click('edit')
+    click('command-Q')
+    page.locator('#source-editor').fill('PRIKAZ D KROK KONEC PRIKAZ E D VLEVOVBOK KONEC')
+    page.locator('#editor-form button[type=submit]').click()
+    expect(page.locator('#editor-dialog')).not_to_be_visible()
+    wait_stored("s.commands.map(c => c.name).join() === 'D,E'")
+    screen.press('F5')
+    screen.press('F6')
+    expect(page.locator('#save-dialog')).to_be_visible()
+    for hidden in ('#save-quantum-note', '#save-text', '#save-kar-classic'):
+        expect(page.locator(hidden)).to_be_hidden()
+    expect(page.locator('#save-description')).to_have_text('Soubor lze otevřít i v původním DOS programu.')
+    expect(page.locator('#save-name')).to_have_value('SLOVNIK.KAR')
+    with page.expect_download() as info:
+        page.locator('#save-form button[type=submit]:visible').click()
+    assert info.value.suggested_filename == 'SLOVNIK.KAR', info.value.suggested_filename
+    assert list(Path(info.value.path()).read_bytes()) == stored('Array.from(KarelCore.encodeKar(s.commands))')
+    expect(page.locator('#accessible-status')).to_have_text('Soubor stažen.')
+    print('PASS a classic dictionary keeps the classic save dialog and its byte-identical KAR')
+
+    # Loaded and restored dictionaries: a command named like a new keyword becomes NAME_K, with a notice.
+    kar = page.evaluate("""() => { const bytes = Array.from(KarelCore.encodeKar([{ name: 'KVANX', body: [{ type: 'call', name: 'KROK' }] },
+      { name: 'VOLA', body: [{ type: 'call', name: 'KVANX' }] }])); bytes[4] = 'T'.charCodeAt(0); return bytes; }""")
+    page.locator('#file-input').set_input_files(files=[{'name': 'STARY.KAR', 'mimeType': 'application/octet-stream', 'buffer': bytes(kar)}])
+    expect(page.locator('#accessible-status')).to_contain_text('KVANT → KVANT_K')
+    wait_stored("s.commands.some(c => c.name === 'KVANT_K')")
+    assert stored("s.commands.find(c => c.name === 'VOLA').body") == [{'type': 'call', 'name': 'KVANT_K'}]
+    page.locator('#file-input').set_input_files(files=[{'name': 'STARY.TXT', 'mimeType': 'text/plain', 'buffer': 'PRIKAZ OTOC KROK KONEC'.encode('utf-8')}])
+    expect(page.locator('#accessible-status')).to_contain_text('OTOC → OTOC_K')
+    wait_stored("s.commands.some(c => c.name === 'OTOC_K')")
+    page.locator('#file-input').set_input_files(files=[{'name': 'STARY.JSON', 'mimeType': 'application/json',
+                                                        'buffer': json.dumps([{'name': 'QUBIT', 'body': []}]).encode('utf-8')}])
+    expect(page.locator('#accessible-status')).to_have_text('Přejmenoval jsem příkazy: QUBIT → QUBIT_K.')
+    wait_stored("s.commands.some(c => c.name === 'QUBIT_K')")
+    set_language('en')
+    page.locator('#file-input').set_input_files(files=[{'name': 'STARY2.JSON', 'mimeType': 'application/json',
+                                                        'buffer': json.dumps({'commands': [{'name': 'KVANT', 'body': []}]}).encode('utf-8')}])
+    expect(page.locator('#accessible-status')).to_have_text('I renamed commands: KVANT → KVANT_K.')
+    page.locator('#file-input').set_input_files(files=[{'name': 'VADNY.JSON', 'mimeType': 'application/json',
+                                                        'buffer': json.dumps([{'name': 'ZMER', 'body': [{'type': 'repeat'}]}, None]).encode('utf-8')}])
+    expect(page.locator('#accessible-status')).to_have_text('Invalid dictionary.')
+    set_language('cz')
+    page.locator('#file-input').set_input_files(files=[{'name': 'VADNY.JSON', 'mimeType': 'application/json', 'buffer': b'{'}])
+    expect(page.locator('#accessible-status')).to_have_text('Neplatný slovník.')
+    wait_stored("s.commands.length === 1 && s.commands[0].name === 'KVANT_K'")
+    print('PASS KAR, TXT and JSON imports rename clashing commands with a notice; a malformed JSON is refused in Czech')
+
+    page.evaluate("""() => {
+      const world = KarelCore.createWorld(); world.x = 2;
+      localStorage.setItem('karel97.web.v1', JSON.stringify({ version: 1, world, selected: 'ZMER',
+        commands: [{ name: 'ZMER', body: [{ type: 'call', name: 'KROK' }] }, { name: 'DVA', body: [{ type: 'call', name: 'ZMER' }] }] }));
+    }""")
+    page.reload()
+    expect(page.locator('#accessible-status')).to_have_text('Přejmenoval jsem příkazy: ZMER → ZMER_K.')
+    expect(screen).to_have_attribute('data-mode', 'work')
+    wait_stored("s.commands.some(c => c.name === 'ZMER_K')")
+    assert stored("s.commands.find(c => c.name === 'DVA').body") == [{'type': 'call', 'name': 'ZMER_K'}]
+    assert stored('s.selected') == 'ZMER_K'
+    print('PASS restored work renames ZMER to ZMER_K with a notice and keeps it stored')
+
+    page.evaluate("""() => {
+      const world = KarelCore.createWorld(); world.x = 2;
+      localStorage.setItem('karel97.web.v1', JSON.stringify({ version: 1, world,
+        commands: [{ name: 'ZMER', body: [{ type: 'if' }] }, null] }));
+    }""")
+    page.reload()
+    expect(page.locator('#accessible-status')).to_have_text('Uložené příkazy jsou poškozené; slovník začíná prázdný.')
+    expect(screen).to_have_attribute('data-mode', 'work')
+    click('KROK')
+    wait_stored('s.world.x === 3 && s.commands.length === 0')
+    print('PASS malformed stored commands still restore the classic city, with a Czech notice')
+
+    # POMOC entered from KVANT opens the KVANT page, in Czech and in English.
+    screen.press('F5')
+    screen.press('F1')
+    expect(screen).to_have_attribute('data-mode', 'help')
+    expect(screen).to_have_attribute('data-help', 'Karel je v rezimu Kvant:')
+    page.screenshot(path=str(OUTPUT / 'web-kvant-help.png'), full_page=True)
+    set_language('en')
+    expect(screen).to_have_attribute('data-help', 'Karel is in Quantum mode:')
+    page.screenshot(path=str(OUTPUT / 'web-kvant-help-en.png'), full_page=True)
+    set_language('cz')
+    screen.press('F2')
+    screen.press('F1')
+    expect(screen).to_have_attribute('data-help', 'Karel je v rezimu Prace:')
+    print('PASS F1 from KVANT opens the KVANT help page in Czech and English')
+
     assert not errors, errors
     browser.close()
     print('PASS zero browser exceptions')

@@ -53,7 +53,8 @@
   <dialog id="save-dialog" aria-labelledby="save-title">
     <form id="save-form"><h2 id="save-title">Uložit slovník</h2><label><span data-i18n="fileName">Název souboru</span> <input id="save-name" required maxlength="80" value="MOJE.KAR"></label>
       <p id="save-description" data-i18n="saveDescription">Soubor lze otevřít i v původním DOS programu.</p>
-      <div class="dialog-actions"><button type="button" data-close="save-dialog" data-i18n="cancel">Zrušit</button><button class="primary" type="submit" data-i18n="download">Stáhnout soubor</button></div>
+      <p id="save-quantum-note" class="save-note" hidden></p>
+      <div class="dialog-actions"><button type="button" data-close="save-dialog" data-i18n="cancel">Zrušit</button><button type="button" id="save-kar-classic" hidden data-i18n="saveKarClassic">KAR bez kvantových příkazů</button><button class="primary" type="button" id="save-text" hidden data-i18n="saveText">Celý slovník jako text</button><button class="primary" type="submit" id="save-download" data-i18n="download">Stáhnout soubor</button></div>
     </form>
   </dialog>
   <dialog id="architecture-dialog" aria-labelledby="architecture-title">

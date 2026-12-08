@@ -20,13 +20,14 @@
   /* Status, message and error sentences. Czech text is canonical; phrases may
      contain '{0}' ... '{9}' placeholders for interpolated names and numbers. */
   phrases: {},
-  /* The five help pages shown in the POMOC mode. */
+  /* The six help pages shown in the POMOC mode; F1 from KVANT opens the sixth. */
   help: [
     ['Karel je v rezimu Prace:', 'KROK     krok ve smeru sipky\nVLEVOVBOK otoceni vlevo\nPOLOZ    polozi jednu znacku\nZVEDNI   zvedne jednu znacku\n\nULOZ     stahne slovnik KAR\nNACTI    otevre slovnik KAR\nPRIPOJ   pripoji dalsi slovnik\nTURBO F8 vyssi rychlost\nZVUK  F9 zapne/vypne zvuk a hlas\nLADENI F10 ukaze radky programu\n\nPrikazy lze zadavat mysi nebo\nnapsanim a stiskem Enter.\nZkratka KR. znamena KROK.\n\nShift zrychluje vykonavani.\nEsc prerusi bezici prikaz.\nSlovnik vpravo je abecedni.'],
     ['Karel je v rezimu Uceni:', 'Napis nove jmeno prikazu.\nSkladej jej tlacitky nebo\npomoci prikazoveho radku.\n\nOPRAV     textovy editor\nKOPENOGRAM graficky zapis\nCHYBA     smazani prikazu\nARCHIV    zaznam zmen\n\nOPAKUJ 1 az 255 KRAT\nKDYZ JE/NENI podminka\nDOKUD JE/NENI podminka\n\nKONEC uzavira blok. U KDYZ\nprvni KONEC zacne JINAK.\nDruhy ukonci celou podminku.\nPosledni KONEC ulozi prikaz.\nCHYBA vraci posledni vlozeni.\n\nPrikaz muze volat sam sebe.'],
     ['Karel je v rezimu Mesto:', 'Mesto ma 10 x 12 policek.\nNa policku je zed nebo\n0 az 9 znacek.\n\nVyber nastroj a kresli mysi.\nPrave tlacitko maze.\n\nSipky    posun kurzoru\nZ        zed\nX        smazat\nP        poloz znacku\nU        zvedni znacku\n0 az 9   nastav pocet\nN        nove prazdne mesto\n\nULOZ / F6 stahne mesto MES.\nNACTI / F7 nacte mesto MES.\n\nPo prepnuti do Prace stoji\nKarel na pozici kurzoru.'],
     ['Podminky:', 'ZED      zed pred Karlem\nZNACKA   alespon jedna znacka\nPLNO     devet znacek\nSEVER    smer nahoru\nVYCHOD   smer doprava\nZAPAD    smer doleva\nJIH      smer dolu\nNAHODA   nahodne ano/ne (1:1)\nSTISKNUTO drzis klavesu Ctrl\n\nJE podminku testuje primo.\nNENI podminku obraci.\n\nDOKUD podminku testuje pred\nkazdym opakovanim.\n\nDo zdi ani ven z mesta\nKarel vstoupit nemuze.'],
     ['Karel 97 v prohlizeci:', 'HTML + JavaScript + CSS.\nBez instalace a bez serveru.\n\n45 bitmap pochazi primo\nz puvodniho KAREL.EXE.\n\nPodporovane soubory:\nMES - puvodni mesta\nKAR - puvodni slovniky\nTXT - textovy zapis prikazu\n\nPrace se uklada automaticky\nv tomto prohlizeci.\nULOZ vytvori prenosny soubor.\n\nPuvodni programy:\nTomas Kulhanek, 1997\nMartin Javorek, 1996\nJaroslav Kroczek, 1996\n\nStranky pomoci: PgUp/PgDown.'],
+    ['Karel je v rezimu Kvant:', 'Qubity jsou mince v domech s cisly.\nPrazdny kruh je 0, plny kotouc 1,\ncastecne plna mince se toci: je\n0 i 1 zaroven. Barevny okraj maji\nmince provazane spolu.\n\nOTOC prevrati minci: 0 a 1\nROZTOC roztoci minci; druhe\nROZTOC ji vrati zpet\nPROVAZ je-li pod Karlem 1,\nprevrati minci pred nim\nZMER podiva se: padne 0 nebo 1\n\nQUBIT stoji Karel na qubitu?\nZNACKA na qubitu jej zmeri.\n\nNULUJ vrati vse na 0. POCITAC\nvybere kvantovy pocitac. V Meste\nnastroj QUBIT (Q) stavi a bori\ndomy. F2 vrati klasickou Praci.'],
   ],
   /* Text of the HTML chrome outside the canvas (the i panel and dialogs).
      Applied to elements with data-i18n / data-i18n-aria attributes. */
@@ -76,6 +77,9 @@
     saveDictionaryTitle: 'Uložit slovník',
     saveDescription: 'Soubor lze otevřít i v původním DOS programu.',
     saveArchitectureDescription: 'Kvantové město jako textový soubor, který lze upravit a znovu načíst. Původní DOS program jej nepřečte.',
+    saveQuantumNote: 'Slovník obsahuje kvantové příkazy ({0}), původní DOS program ho nepřečte. Celý slovník ulož jako text, který tento program znovu načte, nebo jako KAR jen s příkazy bez kvantových.',
+    saveText: 'Celý slovník jako text',
+    saveKarClassic: 'KAR bez kvantových příkazů',
     fileName: 'Název souboru',
     download: 'Stáhnout soubor',
     exitTitle: 'Karel má hotovo.',
