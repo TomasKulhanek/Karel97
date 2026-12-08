@@ -156,3 +156,14 @@ test('DRAHA links only inside the gate zone', () => {
 test('MRIZKA and RADA refuse moving coins', () => {
   for (const name of ['MRIZKA', 'RADA']) assert.throws(() => run(city(name), 'PRIKAZ T ZVEDNI KONEC'), { message: 'V tomto městě se qubity nepřesouvají.' });
 });
+test('every built-in city description is Czech with diacritics, round-trips and has an English phrase', () => {
+  const sandbox = { window: {} };
+  require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node:path').join(__dirname, '../locales/en.js'), 'utf8'), sandbox);
+  const { phrases } = sandbox.window.KarelLocales.en;
+  for (const name of A.ORDER) {
+    const arch = Q.parseArchitecture(A[name]);
+    assert.match(arch.description, /[áčďéěíňóřšťúůýž]/, name);
+    assert.equal(Q.formatArchitecture(arch), A[name], name);
+    assert.equal(typeof phrases[arch.description], 'string', name);
+  }
+});

@@ -120,10 +120,11 @@ position of Karel; the dictionary is shared.
   *Tento příkaz umím jen v kvantovém městě.*
 - **State panel** under the dictionary: amplitude bars for up to four undecided
   qubits, probability bars for more; **NULUJ** (RESET) returns every coin to 0.
-- **Cities** (the machine button opens the chooser): twelve built-in architectures from the three-qubit `LABORATOR` to the 120-qubit `MRIZKA` grid, including `VLQ` (the Ostrava machine, 24 qubits around a resonator; the default) and ion and atom machines (`IONTY`, `DRAHA`, `ATOMY`) where Karel carries coins. Their text lives in
+- **Cities** (the machine button opens the chooser): twelve built-in architectures from the three-qubit `LABORATOR` to the 120-qubit `MRIZKA` grid, including `VLQ` (the Ostrava machine, 24 qubits around a resonator; the default) and ion and atom machines (`IONTY`, `DRAHA`, `ATOMY`) where Karel carries coins; in `IONTY`, which links any two neighbouring cells, only the links of cells holding a coin are drawn. Their text lives in
   `js/architectures.js`.
 - **UČENÍ and MĚSTO from KVANT** add the quantum buttons, and in MĚSTO the `QUBIT`
-  tool (key **Q**) places and removes houses. ULOŽ/NAČTI there use the architecture
+  tool (key **Q**) places and removes houses; resonator and gate-zone cells take no walls,
+  houses or markers. ULOŽ/NAČTI there use the architecture
   text format (`MESTO-<name>.TXT`); NAČTI also takes a classic `.MES` as a layout
   without qubits. **F1** from KVANT opens the KVANT help page.
 - **Saving a dictionary** without quantum commands is unchanged and byte-identical
@@ -185,10 +186,10 @@ automatically.
 ## Verification
 
 ```sh
-npm test                       # 48 checks: 20 model/language/format, 12 qubit engine, 16 KVANT commands
+npm test                       # 49 checks: 20 model/language/format, 12 qubit engine, 17 KVANT commands
 python3 -m pip install playwright pillow
-python3 tests/browser.py        # 13 Chrome end-to-end checks, opening file:// directly
-python3 tests/browser_kvant.py  # 29 KVANT end-to-end checks
+python3 tests/browser.py        # 14 Chrome end-to-end checks, opening file:// directly
+python3 tests/browser_kvant.py  # 35 KVANT end-to-end checks
 ```
 
 The browser check uses `/usr/bin/google-chrome`; override it with `CHROME_PATH`.
@@ -198,7 +199,8 @@ downloads, reload persistence, infinite-loop cancellation, the English localizat
 the debug view, and a mobile viewport. `browser_kvant.py` covers the KVANT mode: F5
 without reload, the commands and their animations, the state panel, the chooser,
 UČENÍ and MĚSTO from KVANT, architecture files, quantum dictionary saving, the `_K`
-renames on import and restore, and the KVANT help page in both languages.
+renames on import and restore, the KVANT help page in both languages, classic dot
+shortcuts, resonator protection in MĚSTO, rim colours of twelve pairs and the IONTY links.
 Screenshots and results are in [`artifacts/`](artifacts/).
 
 A newly encoded dictionary containing **WEBTEST** was also loaded and executed

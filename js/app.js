@@ -370,7 +370,11 @@
   }
   // KVANT city pictures. Cell (x, y) spans 29 x 33 px from (15 + 30x, 15 + 34y).
   const GROUNDS = { R: '#004850', Z: '#4a3a00' }, LINK_COLOR = '#d6cbb5', NUMBER_COLOR = '#a8a8a8';
-  const RIMS = ['#52ff52', '#ff55ff', '#52ffff', '#ffaa00', '#ffaaaa'];
+  // Rim colours of the entanglement groups shown at once, in group order: twelve clearly
+  // different colours, none of them Karel's blue, the white ring or the red coin fill. Twelve
+  // covers every pair of VLQ; only a city with more than twelve groups at once (MRIZKA can
+  // hold up to 60 pairs) repeats them, from the first colour on.
+  const RIMS = ['#52ff52', '#ff55ff', '#52ffff', '#ffaa00', '#ffaaaa', '#ffff52', '#aa55ff', '#00aa00', '#ad5500', '#00aaad', '#ad00ad', '#aaaa00'];
   const TINY_DIGITS = [[7,5,5,5,7], [2,6,2,2,7], [7,1,7,4,7], [7,1,7,1,7], [5,5,7,1,1], [7,4,7,1,7], [7,4,7,5,7], [7,1,2,2,2], [7,5,7,5,7], [7,5,7,1,7]];
   const cellLeft = at => 15 + Math.floor(at / 12) * 30, cellTop = at => 15 + (at % 12) * 34;
   function drawGround() {
@@ -425,11 +429,19 @@
     return shares.map((share, q) => ({ share, group: groups[q], rim: groups[q] < 0 ? '' : RIMS[ranks.indexOf(groups[q]) % RIMS.length] }));
   }
   const linkLists = new WeakMap();
+  // The links drawn: every link of the city, except under VSUDE (any two neighbouring cells),
+  // where only those touching a lying coin are drawn, so they show where PROVAZ can work now.
+  function shownLinks(city) {
+    if (!linkLists.has(city.arch)) linkLists.set(city.arch, Q.linkList(city.arch));
+    const links = linkLists.get(city.arch);
+    if (city.arch.links !== 'VSUDE') return links;
+    const lying = new Set(city.coins.filter(at => at >= 0));
+    return links.filter(([a, b]) => lying.has(a) || lying.has(b));
+  }
   function drawQubits(coins) {
     const { arch } = world;
-    if (!linkLists.has(arch)) linkLists.set(arch, Q.linkList(arch));
     // Links: short bars across the shared border, from rim to rim of the coins they join.
-    for (const [a, b] of linkLists.get(arch)) {
+    for (const [a, b] of shownLinks(world)) {
       const left = cellLeft(a), top = cellTop(a);
       if (b === a + 1) fill(left + 13, top + 26, 2, 15, LINK_COLOR);
       else fill(left + 24, top + 15, 11, 2, LINK_COLOR);
@@ -440,7 +452,8 @@
     const coinAt = q => { const at = world.coins[q]; return at === under ? [cellLeft(at) + 23, cellTop(at) + 27, 5] : [cellLeft(at) + 14, cellTop(at) + 16, 9]; };
     const frame = coinAnimFrame(coins);
     world.coins.forEach((at, q) => { if (at >= 0) drawCoin(...coinAt(q), frame.looks[q], frame.squash[q]); });
-    for (const q of frame.flash) { const [x, y, r] = coinAt(q); ctx.drawImage(coinSprite(r + 2, 1, 0, 15, 15, ''), x - r - 2, y - r - 2); }
+    // A carried coin of the measured group (in Karel's hand, at no cell) gets no flash.
+    for (const q of frame.flash.filter(q => world.coins[q] >= 0)) { const [x, y, r] = coinAt(q); ctx.drawImage(coinSprite(r + 2, 1, 0, 15, 15, ''), x - r - 2, y - r - 2); }
     if (frame.rope) {
       // PROVAZ: a rope grows from the rim of the coin under Karel into the coin in front of him.
       const [x1, y1, r1] = coinAt(frame.rope.from), [x2, y2] = coinAt(frame.rope.to), distance = Math.hypot(x2 - x1, y2 - y1);
@@ -884,13 +897,15 @@
     $('archive-export').hidden = archiveEntries.length === 0;
     // Test hooks: the mode; one character per house (0, 1, ? while undecided), c while carrying;
     // the amplitudes (up to 4 undecided) or p: and the probabilities of the undecided houses;
-    // the group id per house; the running coin animation; the title of the shown help page.
+    // the group id per house; the drawn links as cell pairs; the running coin animation; the
+    // title of the shown help page.
     const round = value => String(Number(value.toFixed(3)));
     screen.dataset.mode = mode;
     if (mode === 'help') screen.dataset.help = locale.help[helpPage][0]; else delete screen.dataset.help;
     screen.dataset.qubits = summary.shares.map(share => share === 0.5 ? '?' : share).join('') + (quantumWorld.carried >= 0 ? 'c' : '');
     screen.dataset.amplitudes = summary.amplitudes ? summary.amplitudes.map(round).join(',') : summary.panel.length ? 'p:' + summary.panel.map(q => round(summary.shares[q])).join(',') : '';
     screen.dataset.groups = summary.groups.join(',');
+    screen.dataset.links = shownLinks(quantumWorld).map(pair => pair.join('-')).join(',');
     if (coinAnim) screen.dataset.anim = coinAnim.name; else delete screen.dataset.anim;
     syncControls();
   }
@@ -1123,7 +1138,10 @@
       for (const word of C.normalize(raw).split(/\s+/)) { if (word !== 'KRAT') { if (!draft) throw new C.KarelError('Příkaz už je dokončený.'); acceptDraft(word); } }
       return;
     }
-    const name = C.resolve(raw, [...C.RESERVED, ...commands.map(c => c.name)]);
+    // QUBIT and KVANT are never commands, and the quantum primitives are words only in the KVANT
+    // context, so outside it a dot shortcut such as R. still means the pupil's ROH.
+    const words = C.RESERVED.filter(word => (!C.QUANTUM_PRIMITIVES.includes(word) || quantumContext) && !C.QUANTUM_CONDITIONS.includes(word) && word !== 'KVANT');
+    const name = C.resolve(raw, [...words, ...commands.map(c => c.name)]);
     if (name === 'ULOZ') return openSave();
     if (name === 'NACTI' || name === 'PRIPOJ') return openFile(name === 'PRIPOJ');
     if (name === 'TURBO') return toggleTurbo();
@@ -1154,24 +1172,29 @@
   }
   // The quantum city editor. The text format holds one character per cell, so a cell is a
   // wall, markers, a house (Q, P), a resonator (R), a gate zone (Z) or free. Markers go on free
-  // cells only; a house clears the markers under it; a wall replaces whatever was there; SMAŽ
-  // clears walls, markers and houses but leaves the resonator and gate-zone ground. Every
+  // cells only; a house clears the markers under it; a wall replaces a house, markers or a free
+  // cell; SMAŽ clears walls, markers and houses. The resonator and gate-zone ground cannot be
+  // built over (nothing could bring it back), so a wall or a house there is refused. Every
   // edit makes a new layout and resets the qubits: each coin home at 0.
   function paintQuantumCell(x, y, erase, setValue) {
     cursor = { x, y };
     const { arch } = world, at = C.index(x, y), value = world.cells[at], kind = arch.kinds[at];
-    const cells = world.cells.slice(), kinds = arch.kinds.slice(), house = 'QP'.includes(kind);
-    const refuse = message => { if (message) status(message); else render(); };
+    const cells = world.cells.slice(), kinds = arch.kinds.slice(), house = 'QP'.includes(kind), ground = 'RZ'.includes(kind);
+    const noMarker = house ? 'Na qubit značku položit nemohu.' : 'Na rezonátor ani zónu hradel značku položit nemohu.';
+    const noBuilding = 'Rezonátor ani zónu hradel přestavět nemohu.';
     if (setValue !== null) {
-      if (setValue > 0 && value !== C.WALL && kind !== '.') return refuse(house ? 'Na qubit značku položit nemohu.' : '');
+      if (setValue > 0 && value !== C.WALL && kind !== '.') return status(noMarker);
       cells[at] = setValue;
     } else if (erase || cityTool === 'erase_tool') { cells[at] = 0; if (house) kinds[at] = '.'; }
-    else if (cityTool === 'wall_tool') { cells[at] = C.WALL; kinds[at] = '.'; }
+    else if (cityTool === 'wall_tool') { if (ground) return status(noBuilding); cells[at] = C.WALL; kinds[at] = '.'; }
     else if (cityTool === 'put' && value !== C.WALL) {
-      if (kind !== '.') return refuse(house ? 'Na qubit značku položit nemohu.' : '');
+      if (kind !== '.') return status(noMarker);
       cells[at] = Math.min(9, value + 1);
     } else if (cityTool === 'pick' && value !== C.WALL) cells[at] = Math.max(0, value - 1);
-    else if (cityTool === 'qubit_tool' && value !== C.WALL) { kinds[at] = house ? '.' : 'Q'; if (!house) cells[at] = 0; }
+    else if (cityTool === 'qubit_tool' && value !== C.WALL) {
+      if (ground) return status(noBuilding);
+      kinds[at] = house ? '.' : 'Q'; if (!house) cells[at] = 0;
+    }
     else return render();
     replaceQuantumLayout({ ...arch, kinds, cells: cells.map((cell, n) => kinds[n] === '.' ? cell : 0) }, cells);
   }
@@ -1404,7 +1427,8 @@
     try {
       const parsed = C.parseSource(tc($('source-editor').value)); checkDictionary(parsed);
       if (archive) archiveEntries.push(C.formatSource(parsed));
-      commands = parsed; draft = null; selected = commands[0]?.name || ''; persist(); $('editor-dialog').close(); switchMode('learn'); status('Příkazy uloženy. Přepni do PRÁCE.');
+      commands = parsed; draft = null; selected = commands[0]?.name || ''; persist(); $('editor-dialog').close(); switchMode('learn');
+      status(quantumContext ? 'Příkazy uloženy. Přepni do režimu KVANT.' : 'Příkazy uloženy. Přepni do PRÁCE.');
     } catch (error) { $('editor-error').textContent = tr(error.message); }
   });
   $('export-source').onclick = () => download($('source-editor').value, 'PRIKAZY.TXT', 'text/plain;charset=utf-8');
