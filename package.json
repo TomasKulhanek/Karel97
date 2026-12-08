@@ -4,7 +4,7 @@
   "private": true,
   "description": "Static reconstruction of Karel 97, with original DOS bitmap assets and file compatibility",
   "scripts": {
-    "test": "node --test tests/core.test.js",
+    "test": "node --test tests/core.test.js tests/quantum.test.js",
     "serve": "python3 -m http.server 8000"
   }
 }
