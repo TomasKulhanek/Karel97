@@ -180,7 +180,7 @@ MAPA:
 
 - Reserved: `OTOC`, `ROZTOC`, `PROVAZ`, `ZMER`, `QUBIT`, `KVANT` (diacritics-tolerant through
   `normalize`).
-- English: `FLIP`, `TOSS` (see Decisions 2), `LINK`, `MEASURE`, `QUBIT`, `QUANTUM`, `RESET`.
+- English: `FLIP`, `TOSS`, `LINK`, `MEASURE`, `QUBIT`, `QUANTUM`, `RESET`.
 
 ### Saving dictionaries
 
@@ -195,7 +195,7 @@ MAPA:
 2. `ROZTOC` needs an English label that does not clash with the existing browser test, which
    teaches a user command `SPIN`. Candidates: **`TOSS`** (recommended: the coin metaphor — a
    tossed coin is undecided until it lands), `TWIRL`, `WHIRL`, `MIX`. None clashes with the
-   current vocabulary or tests. Pending the author's pick; `TOSS` assumed.
+   current vocabulary or tests. The author chose `TOSS`.
 3. Clashing names in loaded or restored dictionaries (a taught command named like a new
    keyword) are renamed by appending `_K` (for KVANT), with `_K2`, `_K3` … if that name is
    taken too; every call is renamed with it, and one message lists the renames. Applies to KAR,
