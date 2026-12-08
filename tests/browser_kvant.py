@@ -194,7 +194,7 @@ with sync_playwright() as playwright:
     assert page.evaluate('window.__anims') == ['ROZTOC'], page.evaluate('window.__anims')
     wait_idle()
     command('ROZTOC')
-    wait_amplitudes('')
+    wait_amplitudes('1,0')   # the coin ROZTOC acted on stays in the panel: one bar left
     wait_idle()
     command('OTOC')
     wait_idle()
@@ -202,7 +202,7 @@ with sync_playwright() as playwright:
     wait_amplitudes('0.707,-0.707')
     wait_idle()
     page.screenshot(path=str(OUTPUT / 'web-kvant-bars.png'), full_page=True)
-    print('PASS amplitudes of house 23: ROZTOC gives two bars up, a second ROZTOC undoes it, OTOC ROZTOC points one down')
+    print('PASS amplitudes of house 23: ROZTOC gives two bars up, a second ROZTOC leaves one, OTOC ROZTOC points one down')
 
     reset = page.locator('[data-id="quantum-reset"]')
     expect(reset).to_have_attribute('aria-label', 'NULUJ')
@@ -226,10 +226,10 @@ with sync_playwright() as playwright:
     click('edit')
     click('command-STARY')
     page.locator('#source-editor').fill('PRIKAZ STARY KROK KONEC\nPRIKAZ MRAK OPAKUJ 11 KRAT ROZTOC PROVAZ KROK KONEC KONEC\n'
-                                        'PRIKAZ BLIK OPAKUJ 200 KRAT OTOC KONEC KONEC')
+                                        'PRIKAZ BLIK OPAKUJ 200 KRAT OTOC KONEC KONEC\nPRIKAZ ZNAK KDYZ JE ZNACKA OTOC KONEC KONEC')
     page.locator('#editor-form button[type=submit]').click()
     expect(page.locator('#editor-dialog')).not_to_be_visible()
-    wait_stored("s.commands.length === 3")
+    wait_stored("s.commands.length === 4")
     screen.press('F5')
     expect(screen).to_have_attribute('data-mode', 'quantum')
 
@@ -254,7 +254,7 @@ with sync_playwright() as playwright:
     wait_idle()
     command('ZMER')
     page.wait_for_function("() => { const q = document.getElementById('screen').dataset.qubits; return q[0] !== '?' && q[0] === q[1]; }")
-    wait_amplitudes('')
+    page.wait_for_function("() => ['1,0', '0,1'].includes(document.getElementById('screen').dataset.amplitudes)")   # house 1 stays in the panel
     assert screen.get_attribute('data-groups') == '-1,-1,-1', screen.get_attribute('data-groups')
     wait_idle()
     print('PASS LABORATOR from the chooser: ROZTOC PROVAZ gives a Bell pair in one group, ZMER decides both')
@@ -265,6 +265,18 @@ with sync_playwright() as playwright:
     page.wait_for_function("() => document.getElementById('screen').dataset.qubits === '000'")
     wait_amplitudes('')
     print('PASS NULUJ returns every qubit to 0')
+
+    # ZNACKA on a spinning coin measures it like ZMER, with the same flash; ZNAK leaves it at 0.
+    command('ROZTOC')
+    wait_amplitudes('0.707,0.707')
+    wait_idle()
+    record_anims()
+    click('command-ZNAK')
+    page.wait_for_function("() => document.getElementById('screen').dataset.qubits === '000'")
+    wait_idle()
+    wait_amplitudes('1,0')
+    assert page.evaluate('window.__anims')[:1] == ['ZMER'], page.evaluate('window.__anims')
+    print('PASS ZNACKA on a spinning coin measures it with the ZMER flash')
 
     # A long animated run is interrupted by Esc; stop() clears the coin animation.
     click('command-BLIK')

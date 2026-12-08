@@ -92,7 +92,7 @@
   let execution = null, playing = false, runToken = 0, pressed = '', pointerCell = '', drawing = false;
   let saveTimer, saveKind = 'kar', appendImport = false, audio;
   let animPose = null, animTimer, shimmerTimer = 0, voice = null, voiceReady = null, sayName = '';
-  let coinAnim = null, coinAnimTimer, shownCoins = null, stateScroll = 0;
+  let coinAnim = null, coinAnimTimer, shownCoins = null, stateScroll = 0, panelKeep = null;
   const archiveEntries = [], keys = { control: false, shift: false };
 
   function status(text, error = false) {
@@ -348,13 +348,29 @@
   }
   // The joint state of the quantum city, computed once per frame for the city, the state
   // panel and the test hooks: per qubit the share of 1 (0, 1, or 0.5 while undecided), the
-  // undecided qubits in ascending house order, their group ids, and their amplitudes when at
-  // most four are undecided (the first house is the most significant bit of the combination).
+  // undecided qubits, their group ids, and the panel's qubits. The panel shows the undecided
+  // qubits and those the last quantum command acted on (so a second ROZTOC leaves one bar
+  // standing), in ascending house order; with at most four of them their amplitudes: those of
+  // the undecided ones times the definite value of the others, the first house being the most
+  // significant bit of the combination. Untouched definite qubits stay out.
   function quantumSummary() {
     const { state, arch } = quantumWorld, shares = arch.homes.map((_, q) => Q.probability(state, q));
     const open = shares.flatMap((share, q) => share === 0.5 ? [q] : []);
-    return { shares, open, groups: open.length ? Q.groups(state) : shares.map(() => -1),
-      amplitudes: open.length && open.length <= 4 ? Q.amplitudes(state, open) : null };
+    const panel = [...new Set([...open, ...(panelKeep?.world === quantumWorld ? panelKeep.qubits : [])])].sort((a, b) => a - b);
+    let amplitudes = null;
+    if (panel.length && panel.length <= 4) {
+      const inner = open.length ? Q.amplitudes(state, open) : [1];
+      amplitudes = Array.from({ length: 1 << panel.length }, (_, combination) => {
+        let index = 0;
+        for (let j = 0; j < panel.length; j++) {
+          const bit = (combination >> (panel.length - 1 - j)) & 1, share = shares[panel[j]];
+          if (share === 0.5) index = index * 2 + bit;
+          else if (bit !== share) return 0;
+        }
+        return inner[index];
+      });
+    }
+    return { shares, open, panel, amplitudes, groups: open.length ? Q.groups(state) : shares.map(() => -1) };
   }
   // Per qubit: filled share, entanglement group and the rim colour of that group.
   function coinLooks({ shares, groups }) {
@@ -386,16 +402,23 @@
     shownCoins = { world, coins };
     if (coins.some(coin => coin.share === 0.5)) scheduleShimmer();
   }
+  // A quantum command ran (or a ZNACKA measured the coin under Karel, shown as ZMER): the
+  // panel keeps the coins it acted on until the next one, and the command's animation starts.
+  function quantumStep(name) {
+    const here = world.coins.indexOf(C.index(world.x, world.y));
+    if (!world.quantum || here < 0) return;
+    const target = name === 'PROVAZ' ? world.coins.indexOf(C.index(...C.front(world))) : -1;
+    panelKeep = { world, qubits: target >= 0 ? [here, target] : [here] };
+    startCoinAnim(name, here, target);
+  }
   // KVANT command animations. Like the walking sprite they last about two thirds of the
   // step pacing, are skipped in turbo or with Shift, and stop() clears them. A primitive has
   // already changed the state when it yields, so the pictures before it are those of the
   // last drawn frame.
-  function startCoinAnim(name) {
-    if (turbo || keys.shift || !world.quantum || shownCoins?.world !== world) return;
-    const here = world.coins.indexOf(C.index(world.x, world.y)), [fx, fy] = C.front(world);
-    if (here < 0) return;
+  function startCoinAnim(name, here, target) {
+    if (turbo || keys.shift || shownCoins?.world !== world) return;
     const half = Math.min(150, (Number($('speed')?.value) || 300) * 0.35), start = performance.now();
-    coinAnim = { name, world, here, target: name === 'PROVAZ' ? world.coins.indexOf(C.index(fx, fy)) : -1, before: shownCoins.coins, start, end: start + half * 2 };
+    coinAnim = { name, world, here, target, before: shownCoins.coins, start, end: start + half * 2 };
     tickCoinAnim();
   }
   function tickCoinAnim() {
@@ -518,7 +541,7 @@
   // KVANT state panel under the dictionary: the machine's name (opens the chooser), NULUJ,
   // and the joint state of the undecided qubits, labelled by house number.
   const BAR_UP = COLORS[10], BAR_DOWN = COLORS[12], BAR_AXIS = 332, BAR_HALF = 82, DIGITS_TOP = 422;
-  function drawStatePanel({ open, shares, amplitudes }) {
+  function drawStatePanel({ panel: open, shares, amplitudes }) {
     panel(506, 220, 124, 242, 0);
     const busy = Boolean(execution), name = quantumWorld.arch.name;
     button('quantum-machine', `${tr('Počítač')}: ${name}`, null, 510, 224, openArchitectures,
@@ -796,7 +819,7 @@
     const round = value => String(Number(value.toFixed(3)));
     screen.dataset.mode = mode;
     screen.dataset.qubits = summary.shares.map(share => share === 0.5 ? '?' : share).join('') + (quantumWorld.carried >= 0 ? 'c' : '');
-    screen.dataset.amplitudes = summary.amplitudes ? summary.amplitudes.map(round).join(',') : summary.open.length ? 'p:' + summary.open.map(q => round(summary.shares[q])).join(',') : '';
+    screen.dataset.amplitudes = summary.amplitudes ? summary.amplitudes.map(round).join(',') : summary.panel.length ? 'p:' + summary.panel.map(q => round(summary.shares[q])).join(',') : '';
     screen.dataset.groups = summary.groups.join(',');
     if (coinAnim) screen.dataset.anim = coinAnim.name; else delete screen.dataset.anim;
     syncControls();
@@ -925,8 +948,12 @@
           if (result.value.type === 'primitive') {
             lastPrimitive = performance.now(); beep();
             if (result.value.name === 'KROK') startStepAnim();
-            else if (C.QUANTUM_PRIMITIVES.includes(result.value.name)) startCoinAnim(result.value.name);
+            else if (C.QUANTUM_PRIMITIVES.includes(result.value.name)) quantumStep(result.value.name);
             render();
+            if (!turbo && !keys.shift) break;
+          } else if (result.value.condition === 'ZNACKA' && world.quantum && world.coins.includes(C.index(world.x, world.y))) {
+            // ZNACKA on a coin measures it exactly as ZMER does: the same picture and pacing.
+            lastPrimitive = performance.now(); quantumStep('ZMER'); render();
             if (!turbo && !keys.shift) break;
           }
         } while (performance.now() < until);
@@ -1048,6 +1075,7 @@
     else if (cityTool === 'wall_tool') world.cells[at] = C.WALL;
     else if (cityTool === 'put' && value !== C.WALL) world.cells[at] = Math.min(9, value + 1);
     else if (cityTool === 'pick' && value !== C.WALL) world.cells[at] = Math.max(0, value - 1);
+    panelKeep = null;   // a city change ends what the state panel keeps
     persist(); render();
   }
   function newCity() {
@@ -1056,7 +1084,7 @@
   }
   // NULUJ: every coin back home at 0; Karel stays where he is.
   function resetQuantum() {
-    stopCoinAnim(); Q.resetCity(quantumWorld); stateScroll = 0; persist(); status('Všechny qubity jsou na 0.');
+    stopCoinAnim(); Q.resetCity(quantumWorld); stateScroll = 0; panelKeep = null; persist(); status('Všechny qubity jsou na 0.');
   }
   function openArchitectures() {
     if (execution || draft) return;
@@ -1076,7 +1104,7 @@
   }
   function chooseArchitecture(name) {
     $('architecture-dialog').close();
-    stopCoinAnim(); quantumWorld = Q.createCity(Q.parseArchitecture(A[name])); stateScroll = 0;
+    stopCoinAnim(); quantumWorld = Q.createCity(Q.parseArchitecture(A[name])); stateScroll = 0; panelKeep = null;
     if (quantumContext) world = quantumWorld;
     persist(); status(`Vybraný počítač: ${name}`);
   }
@@ -1241,7 +1269,7 @@
     try {
       if (file.size > 1024 * 1024) throw new C.KarelError('Soubor je příliš velký.');
       if (/\.mes$/i.test(file.name)) {
-        const cells = C.decodeMes(await file.arrayBuffer()); world.cells = cells;
+        const cells = C.decodeMes(await file.arrayBuffer()); world.cells = cells; panelKeep = null;
         if (world.cells[C.index(world.x, world.y)] === C.WALL) {
           const free = cells.findIndex(cell => cell !== C.WALL); if (free >= 0) { world.x = Math.floor(free / 12); world.y = free % 12; }
         }

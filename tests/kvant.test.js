@@ -66,6 +66,12 @@ test('ZNACKA measures a spinning coin and QUBIT never changes anything', () => {
   world.direction = 1; C.primitive(world, 'KROK'); assert.equal(C.condition(world, 'QUBIT'), false);
   C.primitive(world, 'POLOZ'); assert.equal(C.condition(world, 'QUBIT'), false);
 });
+
+test('KDYZ and DOKUD yields name the condition they tested', () => {
+  const steps = [...C.execute(city('LABORATOR'), C.parseSource('PRIKAZ T KDYZ JE ZNACKA KROK KONEC DOKUD NENI QUBIT KROK KONEC KONEC'), 'T')];
+  assert.deepEqual(steps.filter(step => step.type === 'control' && step.name !== 'T').map(step => [step.name, step.condition]),
+    [['KDYZ', 'ZNACKA'], ['DOKUD', 'QUBIT']]);
+});
 test('VLQ: carrying keeps the state and far houses entangle through the avenue', () => {
   const keep = run(city('VLQ'), 'PRIKAZ T VLEVOVBOK KROK ROZTOC ZVEDNI VLEVOVBOK VLEVOVBOK KROK POLOZ ROZTOC KONEC');
   assert.equal(Q.value(keep, 22), 0);

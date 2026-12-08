@@ -341,7 +341,8 @@
 
   // Explicit frames keep recursive programs off the JavaScript call stack.
   // Every control operation yields too: even an empty infinite loop is stoppable.
-  // Each yield (and each thrown KarelError, as error.at) carries the position:
+  // Each yield (and each thrown KarelError, as error.at) carries the position
+  // (KDYZ and DOKUD also the condition they just tested, e.g. a ZNACKA that measured a coin):
   // { command, line, depth } with line indexing formatCommand(command) lines,
   // or null while no user command is running.
   function* execute(world, commands, name, input = {}) {
@@ -368,7 +369,7 @@
         if (frame.kind === 'while') {
           mark(frame, frame.line);
           const yes = condition(world, frame.node.condition, frame.node.negated, input);
-          yield { type: 'control', name: 'DOKUD', at };
+          yield { type: 'control', name: 'DOKUD', condition: frame.node.condition, at };
           if (yes) push(frame.node.body, frame);
           else { stack.pop(); if (frame.node.elseBody?.length) push(frame.node.elseBody, frame); }
           continue;
@@ -392,7 +393,7 @@
         } else if (node.type === 'if') {
           mark(frame, line);
           push(condition(world, node.condition, node.negated, input) ? node.body : (node.elseBody || []), frame);
-          yield { type: 'control', name: 'KDYZ', at };
+          yield { type: 'control', name: 'KDYZ', condition: node.condition, at };
         } else stack.push({ kind: 'while', node, command: frame.command, depth: frame.depth, line });
       }
     } catch (error) {
