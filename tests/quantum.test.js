@@ -46,3 +46,47 @@ test('120 entangled qubits stay fast', () => {
   start = performance.now(); for (let q = 0; q < 120; q++) Q.measure(t, q, Math.random);
   assert.ok((performance.now() - start) / 120 < 5);
 });
+
+const A = require('../js/architectures'), C = require('../js/core');
+test('VLQ has 24 houses in reading order, house-avenue links and starts at E12 facing north', () => {
+  const arch = Q.parseArchitecture(A.VLQ);
+  assert.equal(arch.name, 'VLQ'); assert.equal(arch.homes.length, 24);
+  assert.deepEqual(arch.homes.slice(0, 3), [C.index(3, 0), C.index(5, 0), C.index(3, 1)]);
+  assert.equal(Q.linkList(arch).length, 24);
+  assert.ok(Q.linked(arch, C.index(4, 5), C.index(3, 5)) && !Q.linked(arch, C.index(3, 5), C.index(3, 6)));
+  assert.deepEqual(arch.start, { x: 4, y: 11, direction: 1 });
+  assert.equal(arch.links, 'REZONATOR'); assert.equal(arch.moving, 'JEDEN'); assert.equal(arch.kinds[C.index(4, 0)], 'R');
+});
+test('MRIZKA has 120 houses and 218 links; LABORATOR and RADA as specified', () => {
+  const grid = Q.parseArchitecture(A.MRIZKA);
+  assert.equal(grid.homes.length, 120); assert.equal(Q.linkList(grid).length, 218);
+  const lab = Q.parseArchitecture(A.LABORATOR);
+  assert.deepEqual(lab.homes, [C.index(3, 5), C.index(4, 5), C.index(5, 5)]); assert.deepEqual(lab.start, { x: 3, y: 5, direction: 0 });
+  const row = Q.parseArchitecture(A.RADA);
+  assert.equal(row.homes.length, 12); assert.equal(Q.linkList(row).length, 11); assert.equal(row.moving, 'NE');
+  assert.deepEqual(A.ORDER, ['LABORATOR', 'RADA', 'VLQ', 'MRIZKA']);
+});
+test('architecture text round-trips and settings are tolerant of case and diacritics', () => {
+  for (const name of ['LABORATOR', 'RADA', 'VLQ', 'MRIZKA']) assert.equal(Q.formatArchitecture(Q.parseArchitecture(A[name])), A[name]);
+  const loose = A.LABORATOR.replace('SPOJENI: SOUSEDE', 'spojení: sousedé').replace('PRESOUVANI: NE', 'Přesouvání: ne');
+  assert.deepEqual(Q.parseArchitecture(loose), Q.parseArchitecture(A.LABORATOR));
+});
+test('tolerant of CRLF and spacing', () => {
+  const windows = A.VLQ.replace(/\n/g, '  \r\n').replace(/\. \. \./g, '.\t.\t.');
+  assert.deepEqual(Q.parseArchitecture(windows), Q.parseArchitecture(A.VLQ));
+});
+test('faulty architecture files name the line and the problem', () => {
+  const lines = A.LABORATOR.split('\n'), mapAt = lines.indexOf('MAPA:');
+  const withLine = (n, value) => lines.map((line, i) => (i === n ? value : line)).join('\n');
+  assert.throws(() => Q.parseArchitecture(withLine(mapAt + 3, '. . . X . . . . . .')), new RegExp(`Řádek ${mapAt + 4}: neznámý znak X`));
+  assert.throws(() => Q.parseArchitecture(withLine(mapAt + 3, '. . .')), new RegExp(`Řádek ${mapAt + 4}: mapa musí mít`));
+  assert.throws(() => Q.parseArchitecture(lines.filter(line => !line.startsWith('KAREL')).join('\n')), /Chybí nastavení KAREL/);
+  assert.throws(() => Q.parseArchitecture(A.LABORATOR.replace('SPOJENI: SOUSEDE', 'SPOJENI: SEZNAM\nSPOJ: D6-F6')), /Řádek \d+: políčka D6-F6 nejsou sousedé/);
+  assert.throws(() => Q.parseArchitecture(A.LABORATOR.replace('KAREL: D6', 'KAREL: K6')), /Řádek \d+: neplatná hodnota K6/);
+});
+test('a new city starts with every coin home and 0', () => {
+  const world = Q.createCity(Q.parseArchitecture(A.VLQ));
+  assert.equal(world.coins.length, 24); assert.equal(world.carried, -1);
+  assert.deepEqual([world.x, world.y, world.direction], [4, 11, 1]);
+  assert.ok(world.coins.every((cell, q) => cell === world.arch.homes[q] && Q.value(world, q) === 0));
+});

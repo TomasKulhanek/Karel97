@@ -5,7 +5,8 @@
   const MAX_QUBITS = 120, MAX_AMPLITUDE_QUBITS = 4;
   const node = typeof module !== 'undefined' && module.exports;
   // Errors are KarelError from core; resolved lazily so either file can load first.
-  const fail = message => { const { KarelError } = node ? require('./core') : root.KarelCore; throw new KarelError(message); };
+  const core = () => (node ? require('./core') : root.KarelCore);
+  const fail = message => { const { KarelError } = core(); throw new KarelError(message); };
 
   /* A tableau of n qubits has 2n+1 bit-packed rows of W words: destabilizers 0..n-1,
      stabilizers n..2n-1 and one scratch row 2n. Row i stands for (-1)^r[i] times the
@@ -177,7 +178,134 @@
     return fail('No amplitudes found.');
   }
 
-  const api = { MAX_QUBITS, createTableau, cloneTableau, applyX, applyH, applyCnot, measure, undecided, probability, groups, amplitudes };
+  /* Quantum cities. An architecture is parsed from text (format in the KVANT design) into
+     plain data indexed by core's index(x, y); a QuantumWorld adds Karel, the coins and a tableau. */
+  const WIDTH = 10, HEIGHT = 12, WALL = 255;
+  const DIRECTION_NAMES = ['VYCHOD', 'SEVER', 'ZAPAD', 'JIH'];
+  const LINK_RULES = ['SOUSEDE', 'REZONATOR', 'ZONA', 'VSUDE', 'SEZNAM'], MOVING_RULES = ['NE', 'JEDEN', 'VOLNE'];
+  const SETTINGS = ['NAZEV', 'POPIS', 'SPOJENI', 'PRESOUVANI', 'KAREL', 'SPOJ', 'MAPA'], REQUIRED = ['NAZEV', 'SPOJENI', 'PRESOUVANI', 'KAREL', 'MAPA'];
+  const idx = (x, y) => x * HEIGHT + y;
+  const cellName = i => `${String.fromCharCode(65 + Math.floor(i / HEIGHT))}${(i % HEIGHT) + 1}`;
+  const parseCell = text => {
+    const m = /^([A-J])(\d{1,2})$/.exec(text);
+    return m && +m[2] >= 1 && +m[2] <= HEIGHT ? idx(m[1].charCodeAt(0) - 65, +m[2] - 1) : -1;
+  };
+  const adjacent = (a, b) => (b - a === 1 && b % HEIGHT !== 0) || b - a === HEIGHT;
+
+  function parseArchitecture(text) {
+    const { normalize } = core();
+    const lines = String(text).split('\n').map(line => line.replace(/\r/g, '').trim());
+    const arch = { name: '', description: '', links: '', moving: '', cells: Array(WIDTH * HEIGHT).fill(0), kinds: Array(WIDTH * HEIGHT).fill('.'),
+      homes: [], pairs: [], start: null };
+    const seen = new Set(), pairLines = [];
+    let karel = null, rows = 0, mapLine = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i], no = i + 1;
+      if (!line || line.startsWith(';')) continue;
+      if (seen.has('MAPA')) {
+        const tokens = line.split(/\s+/);
+        if (rows >= HEIGHT || tokens.length !== WIDTH || tokens.some(t => t.length !== 1)) fail(`Řádek ${no}: mapa musí mít 12 řádků po 10 políčkách.`);
+        tokens.forEach((token, x) => {
+          const ch = token.toUpperCase(), cell = idx(x, rows);
+          if (ch === '#') arch.cells[cell] = WALL;
+          else if (/[1-9]/.test(ch)) arch.cells[cell] = +ch;
+          else if ('QPRZ'.includes(ch)) arch.kinds[cell] = ch;
+          else if (ch !== '.') fail(`Řádek ${no}: neznámý znak ${token}.`);
+        });
+        rows++;
+        continue;
+      }
+      const colon = line.indexOf(':');
+      const key = normalize(colon < 0 ? line : line.slice(0, colon)), value = colon < 0 ? '' : line.slice(colon + 1).trim(), norm = normalize(value);
+      if (!SETTINGS.includes(key)) fail(`Řádek ${no}: neznámé nastavení ${line}.`);
+      const invalid = () => fail(`Řádek ${no}: neplatná hodnota ${value}.`);
+      if (key === 'SPOJ') { pairLines.push({ no, value, norm }); continue; }
+      seen.add(key);
+      if (key === 'MAPA') mapLine = no;
+      else if (key === 'NAZEV') { if (!value) invalid(); arch.name = value; }
+      else if (key === 'POPIS') arch.description = value;
+      else if (key === 'SPOJENI') { if (!LINK_RULES.includes(norm)) invalid(); arch.links = norm; }
+      else if (key === 'PRESOUVANI') { if (!MOVING_RULES.includes(norm)) invalid(); arch.moving = norm; }
+      else {
+        const [cell, dir, extra] = norm.split(/\s+/), at = parseCell(cell);
+        if (at < 0 || !DIRECTION_NAMES.includes(dir) || extra !== undefined) invalid();
+        karel = { no, at, direction: DIRECTION_NAMES.indexOf(dir) };
+      }
+    }
+    for (const key of REQUIRED) if (!seen.has(key)) fail(`Chybí nastavení ${key}.`);
+    if (rows < HEIGHT) fail(`Řádek ${mapLine}: mapa musí mít 12 řádků po 10 políčkách.`);
+    for (const { no, value, norm } of pairLines) {
+      const m = /^([A-J]\d{1,2})\s*-\s*([A-J]\d{1,2})$/.exec(norm);
+      const a = m ? parseCell(m[1]) : -1, b = m ? parseCell(m[2]) : -1;
+      if (a < 0 || b < 0) fail(`Řádek ${no}: neplatná hodnota ${value}.`);
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      if (!adjacent(lo, hi)) fail(`Řádek ${no}: políčka ${value} nejsou sousedé.`);
+      if (!arch.pairs.some(([p, q]) => p === lo && q === hi)) arch.pairs.push([lo, hi]);
+    }
+    arch.pairs.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    if (arch.cells[karel.at] === WALL) fail(`Řádek ${karel.no}: Karel nemůže stát ve zdi.`);
+    arch.start = { x: Math.floor(karel.at / HEIGHT), y: karel.at % HEIGHT, direction: karel.direction };
+    for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) if ('QP'.includes(arch.kinds[idx(x, y)])) arch.homes.push(idx(x, y));
+    if (arch.homes.length > MAX_QUBITS) fail(`Mapa má víc než ${MAX_QUBITS} qubitů.`);
+    return arch;
+  }
+
+  function formatArchitecture(arch) {
+    const out = [`NAZEV: ${arch.name}`];
+    if (arch.description) out.push(`POPIS: ${arch.description}`);
+    out.push(`SPOJENI: ${arch.links}`);
+    for (const [a, b] of arch.links === 'SEZNAM' ? arch.pairs : []) out.push(`SPOJ: ${cellName(a)}-${cellName(b)}`);
+    out.push(`PRESOUVANI: ${arch.moving}`, `KAREL: ${cellName(idx(arch.start.x, arch.start.y))} ${DIRECTION_NAMES[arch.start.direction]}`, 'MAPA:');
+    for (let y = 0; y < HEIGHT; y++) {
+      const row = [];
+      for (let x = 0; x < WIDTH; x++) {
+        const i = idx(x, y);
+        row.push(arch.cells[i] === WALL ? '#' : arch.cells[i] > 0 ? String(arch.cells[i]) : arch.kinds[i]);
+      }
+      out.push(row.join(' '));
+    }
+    return `${out.join('\n')}\n`;
+  }
+
+  // Two cells are linked when they are neighbours and the architecture's link rule accepts them.
+  function linked(arch, a, b) {
+    if (a > b) [a, b] = [b, a];
+    if (!adjacent(a, b)) return false;
+    const ka = arch.kinds[a], kb = arch.kinds[b], house = k => k === 'Q' || k === 'P';
+    switch (arch.links) {
+      case 'SOUSEDE': return house(ka) && house(kb);
+      case 'REZONATOR': return (ka === 'R' && house(kb)) || (kb === 'R' && house(ka));
+      case 'ZONA': return ka === 'Z' && kb === 'Z';
+      case 'VSUDE': return arch.cells[a] !== WALL && arch.cells[b] !== WALL;
+      default: return arch.pairs.some(([p, q]) => p === a && q === b);
+    }
+  }
+  function linkList(arch) {
+    const list = [];
+    for (let a = 0; a < WIDTH * HEIGHT; a++) {
+      if (a % HEIGHT < HEIGHT - 1 && linked(arch, a, a + 1)) list.push([a, a + 1]);
+      if (a + HEIGHT < WIDTH * HEIGHT && linked(arch, a, a + HEIGHT)) list.push([a, a + HEIGHT]);
+    }
+    return list;
+  }
+
+  function resetCity(world) {
+    world.coins = world.arch.homes.slice(); world.carried = -1; world.state = createTableau(world.arch.homes.length);
+  }
+  function createCity(arch) {
+    const { x, y, direction } = arch.start;
+    const world = { quantum: true, arch, cells: arch.cells.slice(), x, y, direction, coins: [], carried: -1, state: null };
+    resetCity(world);
+    return world;
+  }
+  // 0 or 1 for a decided qubit, null while it is in superposition.
+  function value(world, q) {
+    const p = probability(world.state, q);
+    return p === 0.5 ? null : p;
+  }
+
+  const api = { MAX_QUBITS, createTableau, cloneTableau, applyX, applyH, applyCnot, measure, undecided, probability, groups, amplitudes,
+    parseArchitecture, formatArchitecture, linkList, linked, createCity, resetCity, value };
   if (node) module.exports = api;
   else root.KarelQuantum = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
