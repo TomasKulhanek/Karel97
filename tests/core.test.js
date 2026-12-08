@@ -6,6 +6,8 @@ const path = require('node:path');
 const C = require('../js/core');
 const exampleKar = fs.readFileSync(path.join(__dirname, '../VZOR.KAR'));
 const exampleMes = fs.readFileSync(path.join(__dirname, '../KAREL.MES'));
+const KAR_SHA = '890eea4cc5c954b08f43e3f5d6ce04631fa82b51d64377c5589171af94377587';
+const MES_SHA = '713fa8270143c752010cba7c54d8ffc44e7161e6098b49abde42b3daaf1589a9';
 const run = (world, commands, name, max = 100000) => {
   const iterator = C.execute(world, commands, name, { random: () => 0.7 });
   for (let n = 0; n < max; n++) if (iterator.next().done) return world;
@@ -151,4 +153,33 @@ test('execution errors carry the failing position', () => {
 test('LADENI is a reserved word', () => {
   assert.ok(C.RESERVED.includes('LADENI'));
   assert.throws(() => C.parseSource('PRIKAZ LADENI KROK KONEC'));
+});
+
+test('quantum words are reserved and accepted with diacritics', () => {
+  for (const word of ['OTOC', 'ROZTOC', 'PROVAZ', 'ZMER', 'QUBIT', 'KVANT']) assert.ok(C.RESERVED.includes(word));
+  const [command] = C.parseSource('PRIKAZ A otoč ROZTOČ provaž ZMĚŘ ZMER KDYZ JE qubit KROK KONEC JINAK KONEC KONEC');
+  assert.deepEqual(command.body.slice(0, 5).map(node => node.name), ['OTOC', 'ROZTOC', 'PROVAZ', 'ZMER', 'ZMER']);
+  assert.equal(command.body[5].condition, 'QUBIT');
+  assert.throws(() => C.parseSource('PRIKAZ OTOC KROK KONEC'), /vyhrazené/);
+});
+test('KAR export refuses quantum dictionaries; classic export is unchanged', () => {
+  const commands = C.parseSource('PRIKAZ A OTOC KONEC PRIKAZ B A KONEC PRIKAZ D KROK KONEC');
+  assert.deepEqual([...C.quantumCommands(commands)].sort(), ['A', 'B']);
+  assert.throws(() => C.encodeKar(commands), /kvantové příkazy/);
+  const sha = bytes => require('node:crypto').createHash('sha256').update(Buffer.from(bytes)).digest('hex');
+  assert.equal(sha(C.encodeKar(C.decodeKar(exampleKar))), KAR_SHA);
+  assert.equal(sha(C.encodeMes({ ...C.createWorld(), cells: C.decodeMes(exampleMes) })), MES_SHA);
+});
+test('loaded dictionaries rename clashing names with _K together with their calls', () => {
+  const renames = [];
+  const commands = C.parseSource('PRIKAZ OTOC KROK KONEC PRIKAZ OTOC_K VLEVOVBOK KONEC PRIKAZ B OTOC OTOC_K KONEC', { renames });
+  assert.deepEqual(commands.map(c => c.name), ['OTOC_K2', 'OTOC_K', 'B']);
+  assert.deepEqual(commands[2].body.map(n => n.name), ['OTOC_K2', 'OTOC_K']);
+  assert.deepEqual(renames, [['OTOC', 'OTOC_K2']]);
+  const bytes = C.encodeKar(C.parseSource('PRIKAZ KVANX KROK KONEC')); bytes[4] = 'T'.charCodeAt(0);
+  const karRenames = []; assert.equal(C.decodeKar(bytes, { renames: karRenames })[0].name, 'KVANT_K');
+  assert.deepEqual(karRenames, [['KVANT', 'KVANT_K']]);
+  assert.throws(() => C.decodeKar(bytes), /vyhrazené/);
+  const stored = [{ name: 'ZMER', body: [{ type: 'call', name: 'KROK' }] }], storedRenames = [];
+  assert.equal(C.renameClashes(stored, storedRenames)[0].name, 'ZMER_K');
 });

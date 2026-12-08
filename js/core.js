@@ -4,8 +4,9 @@
   const WIDTH = 10, HEIGHT = 12, WALL = 255;
   const PRIMITIVES = ['KROK', 'VLEVOVBOK', 'POLOZ', 'ZVEDNI'];
   const CONDITIONS = { ZED: 0, ZNACKA: 1, VYCHOD: 2, SEVER: 3, ZAPAD: 4, JIH: 5, STISKNUTO: 6, PLNO: 7, NAHODA: 42 };
-  const DIRECTIONS = [[1, 0], [0, -1], [-1, 0], [0, 1]];
-  const RESERVED = [...PRIMITIVES, ...Object.keys(CONDITIONS), 'PRIKAZ', 'ZNAMENA', 'KDYZ', 'DOKUD', 'OPAKUJ', 'KRAT', 'JE', 'NENI', 'JINAK', 'KONEC', 'OPRAV', 'CHYBA', 'ARCHIV', 'KOPENOGRAM', 'ULOZ', 'NACTI', 'PRIPOJ', 'TURBO', 'ZVUK', 'NOVE', 'LADENI'];
+  const QUANTUM_PRIMITIVES = ['OTOC', 'ROZTOC', 'PROVAZ', 'ZMER'], QUANTUM_CONDITIONS = ['QUBIT'];
+  const DIRECTIONS =[[1, 0], [0, -1], [-1, 0], [0, 1]];
+  const RESERVED = [...PRIMITIVES, ...Object.keys(CONDITIONS), ...QUANTUM_PRIMITIVES, ...QUANTUM_CONDITIONS, 'KVANT', 'PRIKAZ', 'ZNAMENA', 'KDYZ', 'DOKUD', 'OPAKUJ', 'KRAT', 'JE', 'NENI', 'JINAK', 'KONEC', 'OPRAV', 'CHYBA', 'ARCHIV', 'KOPENOGRAM', 'ULOZ', 'NACTI', 'PRIPOJ', 'TURBO', 'ZVUK', 'NOVE', 'LADENI'];
   class KarelError extends Error { constructor(message) { super(message); this.name = 'KarelError'; } }
   const fail = message => { throw new KarelError(message); };
   /* Karel has a personality: runtime failures rotate through these variants
@@ -72,10 +73,11 @@
       default: fail(`Neznámý příkaz: ${name}`);
     }
   }
-  function validName(name) {
+  const CLASHING = [...QUANTUM_PRIMITIVES, ...QUANTUM_CONDITIONS, 'KVANT'];
+  function validName(name, allowClash = false) {
     name = normalize(name);
     if (!/^[A-Z][A-Z0-9_-]{0,63}$/.test(name)) fail('Jméno musí začínat písmenem; použij písmena, číslice, - nebo _.');
-    if (RESERVED.includes(name)) fail(`Jméno ${name} je vyhrazené.`);
+    if (RESERVED.includes(name) && !(allowClash && CLASHING.includes(name))) fail(`Jméno ${name} je vyhrazené.`);
     return name;
   }
   function resolve(text, names) {
@@ -106,20 +108,60 @@
       if (depth > 100 || !Array.isArray(body)) fail('Příliš hluboké nebo neplatné vnoření.');
       for (const node of body) {
         if (node.type === 'call') {
-          if (!names.has(node.name) && !PRIMITIVES.includes(node.name)) fail(`Neznámý příkaz: ${node.name}`);
+          if (!names.has(node.name) && !PRIMITIVES.includes(node.name) && !QUANTUM_PRIMITIVES.includes(node.name)) fail(`Neznámý příkaz: ${node.name}`);
         } else if (node.type === 'repeat') {
           if (!Number.isInteger(node.count) || node.count < 1 || node.count > 255) fail('Počet opakování musí být 1 až 255.');
           check(node.body, depth + 1);
         } else if (node.type === 'if' || node.type === 'while') {
-          if (!Object.hasOwn(CONDITIONS, node.condition) || typeof node.negated !== 'boolean') fail('Neplatná podmínka.');
+          if (!(Object.hasOwn(CONDITIONS, node.condition) || QUANTUM_CONDITIONS.includes(node.condition)) || typeof node.negated !== 'boolean') fail('Neplatná podmínka.');
           check(node.body, depth + 1); check(node.elseBody || [], depth + 1);
         } else fail('Neplatná instrukce.');
       }
     }
     commands.forEach(command => check(command.body)); return commands;
   }
-  function parseSource(text) {
+  const callsOf = (body, visit) => body.forEach(node => {
+    if (node.type === 'call') visit(node);
+    else { callsOf(node.body, visit); callsOf(node.elseBody || [], visit); }
+  });
+  /* Names of commands that reach a quantum primitive or QUBIT, directly or through calls. */
+  function quantumCommands(commands) {
+    const found = new Set();
+    const direct = nodes => nodes.some(node => node.type === 'call' ? QUANTUM_PRIMITIVES.includes(node.name) :
+      (node.type !== 'repeat' && QUANTUM_CONDITIONS.includes(node.condition)) || direct(node.body) || direct(node.elseBody || []));
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const command of commands) {
+        if (found.has(command.name)) continue;
+        let quantum = direct(command.body);
+        if (!quantum) callsOf(command.body, node => { if (found.has(node.name)) quantum = true; });
+        if (quantum) { found.add(command.name); changed = true; }
+      }
+    }
+    return found;
+  }
+  /* Old dictionaries predate the quantum keywords: a defined command named like one is renamed NAME_K
+     (NAME_K2, ... if taken) together with every call to it. Returns new commands; pairs go to renames. */
+  function renameClashes(rawCommands, renames = []) {
+    const taken = new Set(rawCommands.map(command => command.name)), map = new Map();
+    for (const command of rawCommands) {
+      if (!CLASHING.includes(command.name)) continue;
+      let n = 1, target;
+      do { target = `${command.name}_K${n > 1 ? n : ''}`; n++; } while (taken.has(target));
+      taken.add(target); map.set(command.name, target); renames.push([command.name, target]);
+    }
+    const commands = clone(rawCommands);
+    for (const command of commands) {
+      callsOf(command.body, node => { if (map.has(node.name)) node.name = map.get(node.name); });
+      if (map.has(command.name)) command.name = map.get(command.name);
+    }
+    return commands;
+  }
+  function parseSource(text, options = {}) {
     const tokens = normalize(text.replace(/#[^\n]*/g, '')).split(/\s+/).filter(Boolean);
+    const renaming = Array.isArray(options.renames);
+    const userClash = new Set(renaming ? tokens.filter((token, n) => tokens[n - 1] === 'PRIKAZ' && CLASHING.includes(token)) : []);
     let at = 0;
     const peek = () => tokens[at];
     const take = () => tokens[at++] || fail('Příkaz není dokončený.');
@@ -139,14 +181,14 @@
           const polarity = take();
           if (!['JE', 'NENI'].includes(polarity)) fail('Očekávám JE nebo NENI.');
           let name = take(); if (name === 'STISK') name = 'STISKNUTO';
-          if (!Object.hasOwn(CONDITIONS, name)) fail(`Neznámá podmínka: ${name}`);
+          if (!Object.hasOwn(CONDITIONS, name) && !QUANTUM_CONDITIONS.includes(name)) fail(`Neznámá podmínka: ${name}`);
           const nested = body(depth + 1);
           let otherwise = [];
           if (peek() === 'KONEC') { take(); if (peek() === 'JINAK') { take(); otherwise = body(depth + 1); expect('KONEC'); } }
           else { expect('JINAK'); otherwise = body(depth + 1); expect('KONEC'); }
           nodes.push({ type: word === 'KDYZ' ? 'if' : 'while', condition: name, negated: polarity === 'NENI', body: nested, elseBody: otherwise });
         } else {
-          if (RESERVED.includes(word) && !PRIMITIVES.includes(word)) fail(`Zde nelze použít ${word}.`);
+          if (RESERVED.includes(word) && !PRIMITIVES.includes(word) && !QUANTUM_PRIMITIVES.includes(word) && !userClash.has(word)) fail(`Zde nelze použít ${word}.`);
           nodes.push({ type: 'call', name: word });
         }
       }
@@ -154,12 +196,12 @@
     }
     const commands = [];
     while (peek()) {
-      expect('PRIKAZ'); const name = validName(take());
+      expect('PRIKAZ'); const name = validName(take(), renaming);
       if (peek() === 'ZNAMENA') take();
       const nodes = body(); expect('KONEC'); commands.push({ name, body: nodes });
     }
     if (!commands.length) fail('Nenalezen žádný příkaz. Začni řádkem PRIKAZ JMENO.');
-    return commands;
+    return renaming ? renameClashes(commands, options.renames) : commands;
   }
   function formatBody(body, level = 1) {
     const lines = [], indent = '  '.repeat(level);
@@ -187,7 +229,7 @@
     return Array.from(bytes);
   }
   function encodeMes(world) { validateWorld(world); return Uint8Array.from(world.cells); }
-  function decodeKar(input) {
+  function decodeKar(input, options = {}) {
     const bytes = new Uint8Array(input), records = [];
     if (bytes.length > 16385) fail('Slovník KAR je větší než paměť původního programu (16 KiB).');
     let at = 0;
@@ -201,7 +243,7 @@
         name += String.fromCharCode(byte);
       }
       if (at >= bytes.length) fail('KAR: nedokončené jméno.');
-      at++; name = validName(name);
+      at++; name = validName(name, Array.isArray(options.renames));
       const words = [];
       while (at < bytes.length && bytes[at] !== 0) {
         if (at + 1 >= bytes.length) fail('KAR: nedokončená instrukce.');
@@ -249,10 +291,11 @@
       if (result.end !== 0 || pos !== record.words.length) fail('KAR: data za koncem příkazu.');
       return { name: record.name, body: result.nodes };
     });
-    return validateCommands(commands);
+    return validateCommands(Array.isArray(options.renames) ? renameClashes(commands, options.renames) : commands);
   }
   function encodeKar(commands) {
     validateCommands(commands);
+    if (quantumCommands(commands).size) fail('Slovník obsahuje kvantové příkazy, původní Karel ho nepřečte.');
     const ids = new Map(commands.map((command, n) => [command.name, n + 13])), bytes = [];
     function write(body) {
       for (const node of body) {
@@ -347,9 +390,9 @@
       throw error;
     }
   }
-  const api = { WIDTH, HEIGHT, WALL, PRIMITIVES, CONDITIONS, DIRECTIONS, RESERVED, KarelError, normalize, clone,
+  const api = { WIDTH, HEIGHT, WALL, PRIMITIVES, CONDITIONS, QUANTUM_PRIMITIVES, QUANTUM_CONDITIONS, DIRECTIONS, RESERVED, KarelError, normalize, clone,
     index, createWorld, validateWorld, front, isWall, condition, primitive, validName, resolve, references,
-    validateCommands, parseSource, formatBody, formatCommand, formatSource, decodeMes, encodeMes, decodeKar, encodeKar, execute, KAREL_VARIANTS, variant };
+    validateCommands, parseSource, quantumCommands, renameClashes, formatBody, formatCommand, formatSource, decodeMes, encodeMes, decodeKar, encodeKar, execute, KAREL_VARIANTS, variant };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KarelCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
