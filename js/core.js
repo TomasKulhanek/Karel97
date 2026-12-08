@@ -5,10 +5,13 @@
   const PRIMITIVES = ['KROK', 'VLEVOVBOK', 'POLOZ', 'ZVEDNI'];
   const CONDITIONS = { ZED: 0, ZNACKA: 1, VYCHOD: 2, SEVER: 3, ZAPAD: 4, JIH: 5, STISKNUTO: 6, PLNO: 7, NAHODA: 42 };
   const QUANTUM_PRIMITIVES = ['OTOC', 'ROZTOC', 'PROVAZ', 'ZMER'], QUANTUM_CONDITIONS = ['QUBIT'];
-  const DIRECTIONS =[[1, 0], [0, -1], [-1, 0], [0, 1]];
+  const DIRECTIONS = [[1, 0], [0, -1], [-1, 0], [0, 1]];
   const RESERVED = [...PRIMITIVES, ...Object.keys(CONDITIONS), ...QUANTUM_PRIMITIVES, ...QUANTUM_CONDITIONS, 'KVANT', 'PRIKAZ', 'ZNAMENA', 'KDYZ', 'DOKUD', 'OPAKUJ', 'KRAT', 'JE', 'NENI', 'JINAK', 'KONEC', 'OPRAV', 'CHYBA', 'ARCHIV', 'KOPENOGRAM', 'ULOZ', 'NACTI', 'PRIPOJ', 'TURBO', 'ZVUK', 'NOVE', 'LADENI'];
   class KarelError extends Error { constructor(message) { super(message); this.name = 'KarelError'; } }
   const fail = message => { throw new KarelError(message); };
+  const QUANTUM_ONLY = 'Tento příkaz umím jen v kvantovém městě.';
+  // The qubit engine, resolved at call time so either file can load first.
+  const quantum = () => root.KarelQuantum || require('./quantum');
   /* Karel has a personality: runtime failures rotate through these variants
      (canonical Czech first). The pick goes through the same injected random as
      NAHODA, so tests stay deterministic; the browser rotates randomly. */
@@ -41,8 +44,9 @@
   }
   function isWall(world, x, y) { return x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT || world.cells[index(x, y)] === WALL; }
   function condition(world, name, negated = false, input = {}) {
-    let result;
-    switch (name) {
+    // In a quantum city the engine answers QUBIT and coin cells; undefined leaves the classic rule.
+    let result = world.quantum ? quantum().condition(world, name, input) : undefined;
+    if (result === undefined) switch (name) {
       case 'ZED': result = isWall(world, ...front(world)); break;
       case 'ZNACKA': result = world.cells[index(world.x, world.y)] > 0 && world.cells[index(world.x, world.y)] <= 9; break;
       case 'PLNO': result = world.cells[index(world.x, world.y)] === 9; break;
@@ -52,13 +56,16 @@
       case 'JIH': result = world.direction === 3; break;
       case 'STISKNUTO': result = Boolean(input.control); break;
       case 'NAHODA': result = (input.random || Math.random)() < 0.5; break;
-      default: fail(`Neznámá podmínka: ${name}`);
+      default: fail(QUANTUM_CONDITIONS.includes(name) ? QUANTUM_ONLY : `Neznámá podmínka: ${name}`);
     }
     return negated ? !result : result;
   }
   function primitive(world, name, input = {}) {
     const pos = index(world.x, world.y);
     if (world.cells[pos] === WALL) fail(variant('walled', input));
+    // The engine runs the quantum commands and ZVEDNI / POLOZ on coins; false leaves markers.
+    if (world.quantum) { if (quantum().primitive(world, name, input)) return; }
+    else if (QUANTUM_PRIMITIVES.includes(name)) fail(QUANTUM_ONLY);
     switch (name) {
       case 'KROK':
         if (isWall(world, ...front(world))) fail(variant('wall', input));
@@ -339,9 +346,12 @@
   // or null while no user command is running.
   function* execute(world, commands, name, input = {}) {
     validateWorld(world); validateCommands(commands);
-    name = resolve(name, [...PRIMITIVES, ...commands.map(command => command.name)]);
+    const basic = word => PRIMITIVES.includes(word) || QUANTUM_PRIMITIVES.includes(word);
+    name = resolve(name, [...PRIMITIVES, ...(world.quantum ? QUANTUM_PRIMITIVES : []), ...commands.map(command => command.name)]);
     const dictionary = new Map(commands.map(command => [command.name, command.body]));
-    if (!PRIMITIVES.includes(name) && !dictionary.has(name)) fail(`Neznámý příkaz: ${name}`);
+    if (!basic(name) && !dictionary.has(name)) fail(`Neznámý příkaz: ${name}`);
+    // Refused up front in a classic city, so Karel never half-runs a quantum program.
+    if (!world.quantum && (QUANTUM_PRIMITIVES.includes(name) || quantumCommands(commands).has(name))) fail(QUANTUM_ONLY);
     const maps = new Map(), lines = command => {
       if (!maps.has(command)) maps.set(command, lineMap(dictionary.get(command)));
       return maps.get(command);
@@ -371,7 +381,7 @@
         const node = frame.body[frame.position++];
         const line = frame.command === null ? 0 : lines(frame.command).get(node).line;
         if (node.type === 'call') {
-          if (PRIMITIVES.includes(node.name)) { mark(frame, line); primitive(world, node.name, input); yield { type: 'primitive', name: node.name, at }; }
+          if (basic(node.name)) { mark(frame, line); primitive(world, node.name, input); yield { type: 'primitive', name: node.name, at }; }
           else {
             push(dictionary.get(node.name), frame, { command: node.name, depth: frame.depth + 1, line: 0, call: mark(frame, line) });
             yield { type: 'control', name: node.name, at: mark(stack[stack.length - 1], 0) };

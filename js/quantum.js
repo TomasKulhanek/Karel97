@@ -304,8 +304,57 @@
     return p === 0.5 ? null : p;
   }
 
+  /* Commands and conditions in a quantum city, called by core's primitive and condition.
+     Every rule a pupil can break is checked here with a Czech message, so the tableau's
+     own guards stay unreachable. A carried coin is at cell -1 and never under Karel. */
+  const coinAt = (world, cell) => world.coins.indexOf(cell);
+  const away = (world, q) => world.coins[q] !== world.arch.homes[q];
+  const randomOf = input => (input && input.random) || Math.random;
+
+  // true when handled; false leaves the classic marker behaviour (non-coin ZVEDNI / POLOZ, KROK, VLEVOVBOK).
+  function primitive(world, name, input = {}) {
+    const { index, front, isWall } = core(), here = index(world.x, world.y), coin = coinAt(world, here);
+    const needCoin = () => { if (coin < 0) fail('Tady není qubit.'); };
+    switch (name) {
+      case 'OTOC': needCoin(); applyX(world.state, coin); return true;
+      case 'ROZTOC': needCoin(); applyH(world.state, coin); return true;
+      case 'ZMER': needCoin(); measure(world.state, coin, randomOf(input)); return true;
+      case 'PROVAZ': {
+        needCoin();
+        const [fx, fy] = front(world), ahead = isWall(world, fx, fy) ? -1 : index(fx, fy), target = ahead < 0 ? -1 : coinAt(world, ahead);
+        if (target < 0) fail('Přede mnou není qubit.');
+        if (!linked(world.arch, here, ahead)) fail('Tyto qubity nejsou propojeny.');
+        applyCnot(world.state, coin, target); return true;
+      }
+      case 'ZVEDNI':
+        if (coin < 0) return false;
+        if (world.carried >= 0) fail('Už nesu qubit.');
+        if (world.arch.moving === 'NE') fail('V tomto městě se qubity nepřesouvají.');
+        if (world.arch.moving === 'JEDEN' && world.coins.some((_, q) => q !== coin && away(world, q))) fail('Rezonátor je obsazen.');
+        world.coins[coin] = -1; world.carried = coin; return true;
+      case 'POLOZ':
+        if (world.carried < 0) {
+          if (coin >= 0) fail('Na qubit značku položit nemohu.');
+          return false;
+        }
+        if (coin >= 0 || world.cells[here] !== 0) fail('Sem qubit položit nemohu.');
+        world.coins[world.carried] = here; world.carried = -1; return true;
+      default: return false;
+    }
+  }
+  // QUBIT never measures; ZNACKA on a coin measures it (true for 1); PLNO is false on a coin.
+  // undefined means the classic rule applies.
+  function condition(world, name, input = {}) {
+    const coin = coinAt(world, core().index(world.x, world.y));
+    if (name === 'QUBIT') return coin >= 0;
+    if (coin < 0) return undefined;
+    if (name === 'ZNACKA') return measure(world.state, coin, randomOf(input)).value === 1;
+    if (name === 'PLNO') return false;
+    return undefined;
+  }
+
   const api = { MAX_QUBITS, createTableau, cloneTableau, applyX, applyH, applyCnot, measure, undecided, probability, groups, amplitudes,
-    parseArchitecture, formatArchitecture, linkList, linked, createCity, resetCity, value };
+    parseArchitecture, formatArchitecture, linkList, linked, createCity, resetCity, value, primitive, condition };
   if (node) module.exports = api;
   else root.KarelQuantum = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
