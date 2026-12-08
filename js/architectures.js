@@ -155,7 +155,7 @@ MAPA:
 . . . . . . . . . .
 `;
   const PLAST = `NAZEV: PLAST
-POPIS: Ridka mrizka 73 qubitu, kazdy jen se dvema nebo tremi sousedy; zjednoduseny model cipu s tezkym sestiuhelnikem, bez sumu a bez presouvani.
+POPIS: Ridka mrizka 73 qubitu, vetsinou se dvema nebo tremi sousedy, konce radu jen s jednim; zjednoduseny model cipu s tezkym sestiuhelnikem, bez sumu a bez presouvani.
 SPOJENI: SOUSEDE
 PRESOUVANI: NE
 KAREL: A12 SEVER
