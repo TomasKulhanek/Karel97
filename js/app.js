@@ -92,6 +92,7 @@
   let execution = null, playing = false, runToken = 0, pressed = '', pointerCell = '', drawing = false;
   let saveTimer, saveKind = 'kar', appendImport = false, audio;
   let animPose = null, animTimer, shimmerTimer = 0, voice = null, voiceReady = null, sayName = '';
+  let coinAnim = null, coinAnimTimer, shownCoins = null, stateScroll = 0;
   const archiveEntries = [], keys = { control: false, shift: false };
 
   function status(text, error = false) {
@@ -294,7 +295,7 @@
     }
     buttons.push({ id, label, icon, x, y, w, h, action, disabled: Boolean(options.disabled), active: Boolean(options.active), toggle: Boolean(options.toggle) });
   }
-  function drawCity() {
+  function drawCity(summary) {
     panel(10, 10, 309, 417, 0);
     for (let x = 0; x <= 10; x++) line(14 + x * 30, 14, 14 + x * 30, 422, 8);
     for (let y = 0; y <= 12; y++) line(14, 14 + y * 34, 314, 14 + y * 34, 8);
@@ -304,7 +305,7 @@
       if (value === C.WALL) image('wall_tile', left, top);
       else for (let n = 1; n <= value; n++) fill(left + 1, top + 31 - 3 * n, 27, 2, 12);
     }
-    const coins = world.quantum ? coinLooks() : null;
+    const coins = world.quantum ? coinLooks(summary) : null;
     if (coins) drawQubits(coins);
     if (mode === 'city') transparentImage('city_cursor', 22 + cursor.x * 30, 23 + cursor.y * 34);
     else {
@@ -345,12 +346,20 @@
       x += 4;
     }
   }
-  // Per qubit: filled share (0, 1, or 0.5 while undecided) and the rim colour of its entanglement group.
-  function coinLooks() {
-    const { state } = world, shares = world.arch.homes.map((_, q) => Q.probability(state, q));
-    if (!shares.includes(0.5)) return shares.map(share => ({ share, rim: '' }));
-    const ids = Q.groups(state), ranks = [...new Set(ids.filter(id => id >= 0))].sort((a, b) => a - b);
-    return shares.map((share, q) => ({ share, rim: ids[q] < 0 ? '' : RIMS[ranks.indexOf(ids[q]) % RIMS.length] }));
+  // The joint state of the quantum city, computed once per frame for the city, the state
+  // panel and the test hooks: per qubit the share of 1 (0, 1, or 0.5 while undecided), the
+  // undecided qubits in ascending house order, their group ids, and their amplitudes when at
+  // most four are undecided (the first house is the most significant bit of the combination).
+  function quantumSummary() {
+    const { state, arch } = quantumWorld, shares = arch.homes.map((_, q) => Q.probability(state, q));
+    const open = shares.flatMap((share, q) => share === 0.5 ? [q] : []);
+    return { shares, open, groups: open.length ? Q.groups(state) : shares.map(() => -1),
+      amplitudes: open.length && open.length <= 4 ? Q.amplitudes(state, open) : null };
+  }
+  // Per qubit: filled share, entanglement group and the rim colour of that group.
+  function coinLooks({ shares, groups }) {
+    const ranks = [...new Set(groups.filter(id => id >= 0))].sort((a, b) => a - b);
+    return shares.map((share, q) => ({ share, group: groups[q], rim: groups[q] < 0 ? '' : RIMS[ranks.indexOf(groups[q]) % RIMS.length] }));
   }
   const linkLists = new WeakMap();
   function drawQubits(coins) {
@@ -365,12 +374,63 @@
     arch.homes.forEach((at, q) => tinyNumber(q + 1, cellLeft(at) + 1, cellTop(at) + 1, NUMBER_COLOR));
     // A coin is a disc in its cell; under Karel it moves to the free lower-right corner.
     const under = mode === 'city' ? -1 : C.index(world.x, world.y);
-    world.coins.forEach((at, q) => {
-      if (at < 0) return;
-      if (at === under) drawCoin(cellLeft(at) + 23, cellTop(at) + 27, 5, coins[q]);
-      else drawCoin(cellLeft(at) + 14, cellTop(at) + 16, 9, coins[q]);
-    });
+    const coinAt = q => { const at = world.coins[q]; return at === under ? [cellLeft(at) + 23, cellTop(at) + 27, 5] : [cellLeft(at) + 14, cellTop(at) + 16, 9]; };
+    const frame = coinAnimFrame(coins);
+    world.coins.forEach((at, q) => { if (at >= 0) drawCoin(...coinAt(q), frame.looks[q], frame.squash[q]); });
+    for (const q of frame.flash) { const [x, y, r] = coinAt(q); ctx.drawImage(coinSprite(r + 2, 1, 0, 15, 15, ''), x - r - 2, y - r - 2); }
+    if (frame.rope) {
+      // PROVAZ: a rope grows from the rim of the coin under Karel into the coin in front of him.
+      const [x1, y1, r1] = coinAt(frame.rope.from), [x2, y2] = coinAt(frame.rope.to), distance = Math.hypot(x2 - x1, y2 - y1);
+      for (let s = r1 + 1; s <= r1 + 1 + (distance - r1 - 1) * frame.rope.length; s++) fill(Math.round(x1 + (x2 - x1) * s / distance) - 1, Math.round(y1 + (y2 - y1) * s / distance) - 1, 2, 2, 14);
+    }
+    shownCoins = { world, coins };
     if (coins.some(coin => coin.share === 0.5)) scheduleShimmer();
+  }
+  // KVANT command animations. Like the walking sprite they last about two thirds of the
+  // step pacing, are skipped in turbo or with Shift, and stop() clears them. A primitive has
+  // already changed the state when it yields, so the pictures before it are those of the
+  // last drawn frame.
+  function startCoinAnim(name) {
+    if (turbo || keys.shift || !world.quantum || shownCoins?.world !== world) return;
+    const here = world.coins.indexOf(C.index(world.x, world.y)), [fx, fy] = C.front(world);
+    if (here < 0) return;
+    const half = Math.min(150, (Number($('speed')?.value) || 300) * 0.35), start = performance.now();
+    coinAnim = { name, world, here, target: name === 'PROVAZ' ? world.coins.indexOf(C.index(fx, fy)) : -1, before: shownCoins.coins, start, end: start + half * 2 };
+    tickCoinAnim();
+  }
+  function tickCoinAnim() {
+    clearTimeout(coinAnimTimer);
+    coinAnimTimer = setTimeout(() => {
+      if (coinAnim && performance.now() >= coinAnim.end) coinAnim = null; else tickCoinAnim();
+      render();
+    }, 30);
+  }
+  function stopCoinAnim() { clearTimeout(coinAnimTimer); coinAnim = null; }
+  // What one frame of the running animation shows: the look per coin, a horizontal squash
+  // (a flip turns the coin edge-on), coins under a flash, and the PROVAZ rope.
+  function coinAnimFrame(coins) {
+    const frame = { looks: coins, squash: [], flash: [], rope: null }, anim = coinAnim;
+    if (!anim || anim.world !== world || anim.before.length !== coins.length) return frame;
+    const p = Math.min(1, (performance.now() - anim.start) / (anim.end - anim.start)), { name, here, target, before } = anim;
+    const flip = (q, from, to) => {   // edge-on halfway between from and to, the old side before it
+      const t = Math.max(0, Math.min(1, (p - from) / (to - from)));
+      frame.squash[q] = Math.abs(Math.cos(Math.PI * t));
+      if (t < .5) frame.looks[q] = before[q];
+    };
+    frame.looks = coins.slice();
+    if (name === 'OTOC') flip(here, 0, 1);
+    else if (name === 'ROZTOC' && p < .7) {   // a quick toss: turning fast, then it settles
+      frame.looks[here] = { share: .5, rim: before[here].rim, step: Math.floor(p * 60) % 16 };
+      frame.squash[here] = .4 + .6 * Math.abs(Math.cos(3 * Math.PI * p / .7));
+    } else if (name === 'PROVAZ' && target >= 0) {
+      frame.rope = { from: here, to: target, length: Math.min(1, p * 2) };
+      if (p < .5) frame.looks = before.slice();   // rims appear once the rope is tied
+      else if (coins[here].share === 1) flip(target, .5, 1);
+    } else if (name === 'ZMER' && p < .5) {   // a flash, then every coin of the group shows its value
+      frame.looks = before.slice();
+      frame.flash = before.flatMap((look, q) => q === here || (look.group >= 0 && look.group === before[here].group) ? [q] : []);
+    }
+    return frame;
   }
   function scheduleShimmer() {
     if (!shimmerTimer) shimmerTimer = setTimeout(() => { shimmerTimer = 0; render(); }, 200);
@@ -395,11 +455,12 @@
     coinSprites.set(key, sprite);
     return sprite;
   }
-  function drawCoin(cx, cy, r, { share, rim = '' }, ring = 15, inside = 12) {
-    // An undecided coin turns its filled half slowly round (one turn in 3.2 s).
-    const step = share === 0.5 ? Math.floor(performance.now() / 200) % 16 : 0;
-    const sprite = coinSprite(r, share, step, ring, inside, rim);
-    ctx.drawImage(sprite, cx - (sprite.width >> 1), cy - (sprite.height >> 1));
+  function drawCoin(cx, cy, r, { share, rim = '', step }, squash = 1) {
+    // An undecided coin turns its filled half slowly round (one turn in 3.2 s); an animation
+    // may set the step and squash the coin horizontally.
+    const sprite = coinSprite(r, share, share === 0.5 ? step ?? Math.floor(performance.now() / 200) % 16 : 0, 15, 12, rim);
+    const w = Math.max(1, Math.round(sprite.width * squash) | 1);
+    ctx.drawImage(sprite, cx - (w >> 1), cy - (sprite.height >> 1), w, sprite.height);
   }
   // Icons of the KVANT buttons, under the label: a flipped coin, a spinning coin,
   // two linked coins and an eye over a coin. Coins on buttons have a black ring.
@@ -438,10 +499,12 @@
     });
   }
   function drawDictionary() {
-    panel(506, 10, 124, 452, 0);
+    // In KVANT the state panel takes the lower part: 11 rows instead of 28, still scrolling.
+    const height = mode === 'quantum' ? 208 : 452, bottom = 10 + height - 23, rows = Math.floor((bottom - 34) / 14);
+    panel(506, 10, 124, height, 0);
     const list = [...new Set([...commands.map(command => command.name), ...(draft ? [draft.name] : [])])].sort();
-    scroll = Math.max(0, Math.min(scroll, Math.max(0, list.length - 28)));
-    list.slice(scroll, scroll + 28).forEach((name, n) => {
+    scroll = Math.max(0, Math.min(scroll, Math.max(0, list.length - rows)));
+    list.slice(scroll, scroll + rows).forEach((name, n) => {
       const y = 34 + n * 14;
       fill(510, y, 117, 14, 7); text(name.slice(0, 13), 510, y + 3, 8);
       if (selected === name) { ctx.fillStyle = COLORS[15]; ctx.beginPath(); ctx.moveTo(626, y + 2); ctx.lineTo(618, y + 7); ctx.lineTo(626, y + 12); ctx.fill(); }
@@ -449,8 +512,51 @@
     });
     button('scroll-up', 'Slovník nahoru', null, 508, 12, () => { scroll = Math.max(0, scroll - 10); render(); }, { width: 120, height: 21 });
     text('^', 563, 18, 15);
-    button('scroll-down', 'Slovník dolů', null, 508, 439, () => { scroll += 10; render(); }, { width: 120, height: 21 });
-    text('v', 563, 445, 15);
+    button('scroll-down', 'Slovník dolů', null, 508, bottom, () => { scroll += 10; render(); }, { width: 120, height: 21 });
+    text('v', 563, bottom + 6, 15);
+  }
+  // KVANT state panel under the dictionary: the machine's name (opens the chooser), NULUJ,
+  // and the joint state of the undecided qubits, labelled by house number.
+  const BAR_UP = COLORS[10], BAR_DOWN = COLORS[12], BAR_AXIS = 332, BAR_HALF = 82, DIGITS_TOP = 422;
+  function drawStatePanel({ open, shares, amplitudes }) {
+    panel(506, 220, 124, 242, 0);
+    const busy = Boolean(execution), name = quantumWorld.arch.name;
+    button('quantum-machine', `${tr('Počítač')}: ${name}`, null, 510, 224, openArchitectures,
+      { disabled: busy, width: 68, height: 17, paint: (x, y) => smallText(name.slice(0, 10), x + 34, y + 6) });
+    button('quantum-reset', tr('NULUJ'), null, 580, 224, resetQuantum,
+      { disabled: busy, width: 46, height: 17, paint: (x, y) => smallText(tr('NULUJ'), x + 23, y + 6) });
+    if (!open.length) return;
+    ctx.save(); ctx.beginPath(); ctx.rect(510, 244, 116, 214); ctx.clip();
+    if (amplitudes) drawAmplitudeBars(open, amplitudes); else drawProbabilityBars(open, shares);
+    ctx.restore();
+  }
+  function houseLabel(q, y) { const value = String(q + 1); tinyNumber(value, 526 - value.length * 4, y, NUMBER_COLOR); }
+  function drawAmplitudeBars(open, amplitudes) {
+    // One bar per combination of values, left to right 0...0 to 1...1; its digits are listed
+    // under it, one row per house in ascending order (the first house is the leftmost digit
+    // of the combination). Height = size of the amplitude; up for +, down for -.
+    const count = amplitudes.length, column = 96 / count, width = Math.min(20, column - 2);
+    fill(512, BAR_AXIS - BAR_HALF + 1, 3, 1, BAR_UP); fill(513, BAR_AXIS - BAR_HALF, 1, 3, BAR_UP);   // + and - signs
+    fill(512, BAR_AXIS + BAR_HALF - 1, 3, 1, BAR_DOWN);
+    fill(518, BAR_AXIS, 106, 1, 8);
+    amplitudes.forEach((amplitude, i) => {
+      const left = 528 + i * column, x = Math.round(left + (column - width) / 2), h = Math.round(Math.abs(amplitude) * BAR_HALF);
+      if (amplitude > 0) fill(x, BAR_AXIS - h, width, h, BAR_UP);
+      if (amplitude < 0) fill(x, BAR_AXIS + 1, width, h, BAR_DOWN);
+      open.forEach((_, j) => tinyNumber((i >> (open.length - 1 - j)) & 1, Math.round(left + column / 2 - 1.5), DIGITS_TOP + j * 8, COLORS[15]));
+    });
+    open.forEach((q, j) => houseLabel(q, DIGITS_TOP + j * 8));
+  }
+  function drawProbabilityBars(open, shares) {
+    // More than four undecided: one bar per house, its length the probability of 1; the wheel scrolls.
+    const rows = 23;
+    stateScroll = Math.max(0, Math.min(stateScroll, open.length - rows));
+    open.slice(stateScroll, stateScroll + rows).forEach((q, n) => {
+      const y = 248 + n * 9;
+      houseLabel(q, y);
+      fill(528, y, 92, 5, 8); fill(528, y, Math.round(92 * shares[q]), 5, 12);   // filled like a coin
+    });
+    if (open.length > rows) fill(623, 248 + Math.round(stateScroll * 206 / open.length), 2, Math.round(rows * 206 / open.length), 15);
   }
   function draftState() {
     const body = [], stack = [{ body, node: null, branch: 'body' }], lines = [];
@@ -667,10 +773,12 @@
   function render() {
     if (!images.step) return;
     buttons.length = 0; ctx.imageSmoothingEnabled = false; fill(0, 0, 640, 480, 7);
+    const summary = quantumSummary();
     if (mode === 'help') drawHelp();
     else if (mode === 'learn') { if (view === 'flowchart' && !draft) drawFlowchart(); else drawSource(); }
-    else drawCity();
+    else drawCity(summary);
     drawButtons(); drawDictionary(); drawTabs();
+    if (mode === 'quantum') drawStatePanel(summary);
     if ((mode === 'work' || mode === 'quantum') && debug && debugAt) drawDebug();
     else {
       delete screen.dataset.debug;
@@ -682,9 +790,15 @@
     input.hidden = mode === 'city' || mode === 'help'; input.disabled = Boolean(execution);
     $('sample-button').disabled = Boolean(execution || draft);
     $('archive-export').hidden = archiveEntries.length === 0;
-    // Test hooks: the mode, and one character per house (0, 1, ? while undecided), c while carrying.
+    // Test hooks: the mode; one character per house (0, 1, ? while undecided), c while carrying;
+    // the amplitudes (up to 4 undecided) or p: and the probabilities of the undecided houses;
+    // the group id per house; the running coin animation.
+    const round = value => String(Number(value.toFixed(3)));
     screen.dataset.mode = mode;
-    screen.dataset.qubits = quantumWorld.arch.homes.map((_, q) => Q.value(quantumWorld, q) ?? '?').join('') + (quantumWorld.carried >= 0 ? 'c' : '');
+    screen.dataset.qubits = summary.shares.map(share => share === 0.5 ? '?' : share).join('') + (quantumWorld.carried >= 0 ? 'c' : '');
+    screen.dataset.amplitudes = summary.amplitudes ? summary.amplitudes.map(round).join(',') : summary.open.length ? 'p:' + summary.open.map(q => round(summary.shares[q])).join(',') : '';
+    screen.dataset.groups = summary.groups.join(',');
+    if (coinAnim) screen.dataset.anim = coinAnim.name; else delete screen.dataset.anim;
     syncControls();
   }
   function switchMode(next) {
@@ -774,7 +888,7 @@
   }
   function stop(announce = true) {
     const wasRunning = Boolean(execution); execution = null; playing = false; runToken++; sayName = '';
-    clearTimeout(animTimer); animPose = null;
+    clearTimeout(animTimer); animPose = null; stopCoinAnim();
     if (wasRunning) { persist(); input.focus(); if (announce) status('Přerušeno klávesou Esc.'); else render(); }
   }
   function startStepAnim() {
@@ -811,6 +925,7 @@
           if (result.value.type === 'primitive') {
             lastPrimitive = performance.now(); beep();
             if (result.value.name === 'KROK') startStepAnim();
+            else if (C.QUANTUM_PRIMITIVES.includes(result.value.name)) startCoinAnim(result.value.name);
             render();
             if (!turbo && !keys.shift) break;
           }
@@ -939,6 +1054,32 @@
     // From KVANT the quantum city starts afresh from its architecture.
     useWorld(quantumContext ? Q.createCity(quantumWorld.arch) : C.createWorld()); cursor = { x: world.x, y: world.y }; persist(); status('Zadej zdi a značky');
   }
+  // NULUJ: every coin back home at 0; Karel stays where he is.
+  function resetQuantum() {
+    stopCoinAnim(); Q.resetCity(quantumWorld); stateScroll = 0; persist(); status('Všechny qubity jsou na 0.');
+  }
+  function openArchitectures() {
+    if (execution || draft) return;
+    const list = $('architecture-list');
+    list.textContent = '';
+    for (const name of A.ORDER) {
+      const item = document.createElement('button'), title = document.createElement('strong'), about = document.createElement('span');
+      item.type = 'button'; item.dataset.arch = name;
+      if (name === quantumWorld.arch.name) item.setAttribute('aria-current', 'true');
+      title.textContent = name; about.textContent = tr(Q.parseArchitecture(A[name]).description);
+      item.append(title, about);
+      item.addEventListener('click', () => guarded(() => chooseArchitecture(name)));
+      list.appendChild(item);
+    }
+    $('architecture-dialog').showModal();
+    (list.querySelector('[aria-current]') || list.firstChild).focus();
+  }
+  function chooseArchitecture(name) {
+    $('architecture-dialog').close();
+    stopCoinAnim(); quantumWorld = Q.createCity(Q.parseArchitecture(A[name])); stateScroll = 0;
+    if (quantumContext) world = quantumWorld;
+    persist(); status(`Vybraný počítač: ${name}`);
+  }
   function openFile(append) {
     if (execution || draft) return;
     appendImport = append; $('file-input').value = ''; $('file-input').click();
@@ -1003,8 +1144,9 @@
   canvas.addEventListener('pointermove', event => { if (drawing) paintEvent(event); });
   canvas.addEventListener('contextmenu', event => { if (mode === 'city') event.preventDefault(); });
   screen.addEventListener('wheel', event => {
-    const [x] = point(event); event.preventDefault();
-    if (x >= 506) scroll += Math.sign(event.deltaY) * 3;
+    const [x, y] = point(event); event.preventDefault();
+    if (x >= 506 && mode === 'quantum' && y >= 220) stateScroll = Math.max(0, stateScroll + Math.sign(event.deltaY) * 3);
+    else if (x >= 506) scroll += Math.sign(event.deltaY) * 3;
     else if (mode === 'learn') viewScroll = Math.max(0, viewScroll + Math.sign(event.deltaY) * (view === 'flowchart' ? 36 : 3));
     else if (mode === 'help') helpPage = (helpPage + Math.sign(event.deltaY) + locale.help.length) % locale.help.length;
     render();
@@ -1075,6 +1217,7 @@
   $('speech-test').onclick = () => speakSample();
   $('reset-button').onclick = () => { stop(false); draft = null; commands = []; quantumContext = false; world = classicWorld = C.createWorld(); quantumWorld = defaultQuantumWorld(); selected = ''; mode = 'work'; cursor = { x: 0, y: 11 }; persist(); status('Nová práce.'); hideInfo(); };
   document.querySelectorAll('[data-close]').forEach(button => button.onclick = () => $(button.dataset.close).close());
+  $('architecture-dialog').addEventListener('close', () => input.focus());
   $('editor-form').addEventListener('submit', event => {
     event.preventDefault();
     try {

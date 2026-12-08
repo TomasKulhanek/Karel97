@@ -126,6 +126,16 @@
     'Tento příkaz umím jen v kvantovém městě.': 'I can do this command only in a quantum city.',
     'Už nesu qubit.': 'I am already carrying a qubit.',
     'Na qubit značku položit nemohu.': 'I cannot put a marker on a qubit.',
+    /* KVANT state panel and the architecture chooser (js/app.js). */
+    'NULUJ': 'RESET',
+    'Počítač': 'Machine',
+    'Všechny qubity jsou na 0.': 'All qubits are back at 0.',
+    'Vybraný počítač: {0}': 'Chosen machine: {0}',
+    /* Descriptions of the built-in architectures (js/architectures.js, POPIS). */
+    'Tri sousedni qubity v rade: nejmensi model, ve kterem lze vyzkouset superpozici a provazani; nezna sum ani chyby.': 'Three neighbouring qubits in a row: the smallest model in which superposition and linking can be tried; it knows no noise or errors.',
+    'Dvanact qubitu v jedne rade, kazdy jen se sousedy; zjednodusuje skutecny retezec tim, ze qubity nelze presouvat.': 'Twelve qubits in one row, each linked only to its neighbours; it simplifies a real chain in that qubits cannot be moved.',
+    'Kvantovy pocitac VLQ v Ostrave: 24 qubitu kolem jednoho rezonatoru.': 'The VLQ quantum computer in Ostrava: 24 qubits around one resonator.',
+    'Mrizka 10 x 12 qubitu, kazdy se sousedy ve ctyrech smerech; je to zjednoduseny model cipu, bez sumu a bez presouvani.': 'A 10 x 12 grid of qubits, each linked to its neighbours in four directions; a simplified model of a chip, without noise and without moving.',
   },
   help: [
     ['Karel is in Work mode:', 'STEP     steps in arrow direction\nTURNLEFT rotation to the left\nPUT      puts one marker\nPICK     picks one marker\n\nSAVE     downloads the KAR file\nLOAD     opens the KAR file\nAPPEND   appends a dictionary\nTURBO F8 higher speed\nSOUND F9 sound and speech on\nDEBUG F10 shows program lines\n\nCommands can be given by mouse\nor typed and finished by Enter.\nDot shortcut ST. means STEP.\n\nShift speeds up the run.\nEsc interrupts the running\ncommand. The dictionary on the\nright is alphabetical.'],
@@ -187,5 +197,7 @@
     screenAria: 'Karel work area. F1 help, F2 work, F3 learning, F4 city, F5 quantum.',
     canvasAria: 'Robot city, control buttons and the command dictionary',
     inputAria: 'Command for Karel',
+    architectureTitle: 'Quantum computer',
+    architectureIntro: 'Choose which quantum computer the city stands for. All qubits start at home at 0 and Karel on his starting cell.',
   },
 };

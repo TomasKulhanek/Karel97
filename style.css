@@ -43,6 +43,13 @@ dialog p { color: var(--muted); font-size: 12px; }
 .dialog-actions button.primary, dialog > button.primary { background: var(--green); color: #25321b; border-color: var(--green); }
 textarea { width: 100%; resize: vertical; padding: 16px; border: 1px solid #63705f; border-radius: 4px; background: #141f1b; color: #d8e8ce; font: 13px/1.5 monospace; tab-size: 2; }
 #save-dialog, #exit-dialog { max-width: 460px; }
+#architecture-dialog { max-width: 560px; }
+.architecture-list { display: grid; gap: 8px; }
+.architecture-list button { display: grid; gap: 2px; text-align: left; padding: 8px 12px; border: 1px solid #586357; border-radius: 5px; background: #313b32; color: var(--ink); }
+.architecture-list button:hover { background: #414e3e; }
+.architecture-list button[aria-current="true"] { border-color: var(--green); }
+.architecture-list strong { color: var(--green); font: 700 13px monospace; letter-spacing: 1px; }
+.architecture-list span { color: var(--muted); font-size: 12px; line-height: 1.4; }
 #save-name { display: block; width: 100%; padding: 8px; margin-top: 6px; border: 1px solid #63705f; background: #141f1b; color: var(--ink); }
 #save-dialog label { display: block; margin-top: 18px; }
 .form-error { color: #ffb09d !important; min-height: 18px; }

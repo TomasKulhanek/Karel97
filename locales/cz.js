@@ -83,5 +83,7 @@
     screenAria: 'Pracovní plocha Karla. F1 pomoc, F2 práce, F3 učení, F4 město, F5 kvant.',
     canvasAria: 'Město robota, ovládací tlačítka a slovník příkazů',
     inputAria: 'Příkaz pro Karla',
+    architectureTitle: 'Kvantový počítač',
+    architectureIntro: 'Vyber, jaký kvantový počítač město představuje. Všechny qubity začnou doma na 0 a Karel na svém startovním políčku.',
   },
 };

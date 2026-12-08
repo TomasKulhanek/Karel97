@@ -56,6 +56,11 @@
       <div class="dialog-actions"><button type="button" data-close="save-dialog" data-i18n="cancel">Zrušit</button><button class="primary" type="submit" data-i18n="download">Stáhnout soubor</button></div>
     </form>
   </dialog>
+  <dialog id="architecture-dialog" aria-labelledby="architecture-title">
+    <div class="dialog-heading"><h2 id="architecture-title" data-i18n="architectureTitle">Kvantový počítač</h2><button type="button" data-close="architecture-dialog" aria-label="Zavřít" data-i18n-aria="close">×</button></div>
+    <p data-i18n="architectureIntro">Vyber, jaký kvantový počítač město představuje. Všechny qubity začnou doma na 0 a Karel na svém startovním políčku.</p>
+    <div id="architecture-list" class="architecture-list"></div>
+  </dialog>
   <dialog id="exit-dialog" aria-labelledby="exit-title"><h2 id="exit-title" data-i18n="exitTitle">Karel má hotovo.</h2><p data-i18n="exitText">Práce je uložená v tomto prohlížeči. Můžeš zavřít tuto stránku nebo pokračovat.</p><button class="primary" data-close="exit-dialog" data-i18n="exitContinue">Pokračovat</button></dialog>
 </body>
 </html>

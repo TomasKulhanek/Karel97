@@ -7,6 +7,7 @@ Uses CHROME_PATH, or /usr/bin/google-chrome; no test server or npm packages.
 import io
 import json
 import os
+import time
 from pathlib import Path
 from PIL import Image
 from playwright.sync_api import sync_playwright, expect
@@ -134,6 +135,7 @@ with sync_playwright() as playwright:
 
     screen.press('F2')
     expect(screen).to_have_attribute('data-mode', 'work')
+    wait_stored("s.lastMode === 'work'")   # the debounced save lands before the storage is replaced below
     click('command-Q')
     expect(page.locator('#accessible-status')).to_have_text('Tento příkaz umím jen v kvantovém městě.')
     command('OTOC')
@@ -165,6 +167,137 @@ with sync_playwright() as playwright:
     assert stored('s.quantumPose.direction') == 2
     assert qubits() == '0' * 24, qubits()
     print('PASS reload while in KVANT returns to KVANT with the quantum pose')
+
+    def amplitudes():
+        return screen.get_attribute('data-amplitudes')
+
+    def wait_amplitudes(value):
+        page.wait_for_function("v => document.getElementById('screen').dataset.amplitudes === v", arg=value)
+
+    def wait_idle():
+        expect(page.locator('#command-input')).to_be_enabled()
+
+    def record_anims():
+        # Every coin animation name that appears on #screen[data-anim] from now on.
+        page.evaluate("""() => { window.__anims = [];
+          new MutationObserver(() => { const a = document.getElementById('screen').dataset.anim; if (a && window.__anims.at(-1) !== a) window.__anims.push(a); })
+            .observe(document.getElementById('screen'), { attributes: true, attributeFilter: ['data-anim'] }); }""")
+
+    # The key classroom experiment on house 23 (D12): ROZTOC, ROZTOC; then OTOC, ROZTOC.
+    command('KROK')
+    wait_stored('s.quantumPose.x === 3')
+    assert amplitudes() == '', amplitudes()
+    record_anims()
+    command('ROZTOC')
+    wait_amplitudes('0.707,0.707')
+    page.wait_for_function("() => !document.getElementById('screen').dataset.anim")
+    assert page.evaluate('window.__anims') == ['ROZTOC'], page.evaluate('window.__anims')
+    wait_idle()
+    command('ROZTOC')
+    wait_amplitudes('')
+    wait_idle()
+    command('OTOC')
+    wait_idle()
+    command('ROZTOC')
+    wait_amplitudes('0.707,-0.707')
+    wait_idle()
+    page.screenshot(path=str(OUTPUT / 'web-kvant-bars.png'), full_page=True)
+    print('PASS amplitudes of house 23: ROZTOC gives two bars up, a second ROZTOC undoes it, OTOC ROZTOC points one down')
+
+    reset = page.locator('[data-id="quantum-reset"]')
+    expect(reset).to_have_attribute('aria-label', 'NULUJ')
+    assert 'VLQ' in page.locator('[data-id="quantum-machine"]').get_attribute('aria-label')
+    origin = screen.bounding_box()
+    scale = origin['width'] / 640
+
+    def canvas_box(control):
+        box = page.locator(f'[data-id="{control}"]').bounding_box()
+        return [round((box['x'] - origin['x']) / scale), round((box['y'] - origin['y']) / scale),
+                round(box['width'] / scale), round(box['height'] / scale)]
+
+    down = canvas_box('scroll-down')
+    assert down[0] >= 506 and down[1] + down[3] <= 220, down   # the dictionary ends above the state panel
+    for box in (canvas_box('quantum-machine'), canvas_box('quantum-reset')):
+        assert box[0] >= 506 and box[1] >= 220 and box[0] + box[2] <= 630, box
+    print('PASS the state panel header (machine, NULUJ) sits under the shortened dictionary')
+
+    # Teach the commands of the next checks from KVANT.
+    screen.press('F3')
+    click('edit')
+    click('command-STARY')
+    page.locator('#source-editor').fill('PRIKAZ STARY KROK KONEC\nPRIKAZ MRAK OPAKUJ 11 KRAT ROZTOC PROVAZ KROK KONEC KONEC\n'
+                                        'PRIKAZ BLIK OPAKUJ 200 KRAT OTOC KONEC KONEC')
+    page.locator('#editor-form button[type=submit]').click()
+    expect(page.locator('#editor-dialog')).not_to_be_visible()
+    wait_stored("s.commands.length === 3")
+    screen.press('F5')
+    expect(screen).to_have_attribute('data-mode', 'quantum')
+
+    # The architecture chooser.
+    click('quantum-machine')
+    dialog = page.locator('#architecture-dialog')
+    expect(dialog).to_be_visible()
+    for name in ('LABORATOR', 'RADA', 'VLQ', 'MRIZKA'):
+        expect(dialog.locator(f'[data-arch="{name}"]')).to_contain_text(name)
+    expect(dialog.locator('[data-arch="LABORATOR"]')).to_contain_text('Tri sousedni qubity')
+    page.screenshot(path=str(OUTPUT / 'web-kvant-chooser.png'), full_page=True)
+    dialog.locator('[data-arch="LABORATOR"]').click()
+    expect(dialog).not_to_be_visible()
+    page.wait_for_function("() => document.getElementById('screen').dataset.qubits === '000'")
+    assert 'LABORATOR' in page.locator('[data-id="quantum-machine"]').get_attribute('aria-label')
+    command('ROZTOC')
+    wait_idle()
+    command('PROVAZ')
+    wait_amplitudes('0.707,0,0,0.707')
+    groups = screen.get_attribute('data-groups').split(',')
+    assert len(groups) == 3 and groups[0] == groups[1] != '-1' and groups[2] == '-1', groups
+    wait_idle()
+    command('ZMER')
+    page.wait_for_function("() => { const q = document.getElementById('screen').dataset.qubits; return q[0] !== '?' && q[0] === q[1]; }")
+    wait_amplitudes('')
+    assert screen.get_attribute('data-groups') == '-1,-1,-1', screen.get_attribute('data-groups')
+    wait_idle()
+    print('PASS LABORATOR from the chooser: ROZTOC PROVAZ gives a Bell pair in one group, ZMER decides both')
+
+    command('ROZTOC')
+    wait_idle()
+    click('quantum-reset')
+    page.wait_for_function("() => document.getElementById('screen').dataset.qubits === '000'")
+    wait_amplitudes('')
+    print('PASS NULUJ returns every qubit to 0')
+
+    # A long animated run is interrupted by Esc; stop() clears the coin animation.
+    click('command-BLIK')
+    page.wait_for_function("() => document.getElementById('screen').dataset.anim === 'OTOC'")
+    page.keyboard.press('Escape')
+    expect(page.locator('#accessible-status')).to_have_text('Přerušeno klávesou Esc.')
+    assert screen.get_attribute('data-anim') is None
+    print('PASS the OTOC flip animation plays and Esc clears it')
+
+    set_language('en')
+    expect(reset).to_have_attribute('aria-label', 'RESET')
+    click('quantum-machine')
+    expect(dialog.locator('[data-arch="LABORATOR"]')).to_contain_text('Three neighbouring qubits')
+    dialog.locator('[data-arch="MRIZKA"]').click()
+    expect(dialog).not_to_be_visible()
+    set_language('cz')
+    page.wait_for_function("() => document.getElementById('screen').dataset.qubits === '0'.repeat(120)")
+    print('PASS RESET and the chooser in English; MRIZKA has 120 qubits')
+
+    # The 120-qubit grid in turbo: no coin animations, done in time, probability bars.
+    record_anims()
+    click('turbo')
+    started = time.monotonic()
+    command('MRAK')
+    expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz', timeout=5000)
+    elapsed = time.monotonic() - started
+    assert elapsed < 5, elapsed
+    assert amplitudes().startswith('p:'), amplitudes()
+    assert amplitudes() == 'p:' + ','.join(['0.5'] * 12), amplitudes()
+    assert page.evaluate('window.__anims') == [], page.evaluate('window.__anims')
+    page.screenshot(path=str(OUTPUT / 'web-kvant-state.png'), full_page=True)
+    click('turbo')
+    print(f'PASS MRAK on MRIZKA in turbo: {elapsed:.2f} s, twelve probability bars, no animations')
 
     assert not errors, errors
     browser.close()
