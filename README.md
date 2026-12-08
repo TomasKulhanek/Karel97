@@ -120,9 +120,7 @@ position of Karel; the dictionary is shared.
   *Tento příkaz umím jen v kvantovém městě.*
 - **State panel** under the dictionary: amplitude bars for up to four undecided
   qubits, probability bars for more; **NULUJ** (RESET) returns every coin to 0.
-- **Cities** (the machine button opens the chooser): `LABORATOR` (three qubits),
-  `RADA` (a row of twelve), `VLQ` (the Ostrava VLQ machine, 24 qubits around a
-  resonator; the default) and `MRIZKA` (a 10×12 grid). Their text lives in
+- **Cities** (the machine button opens the chooser): twelve built-in architectures from the three-qubit `LABORATOR` to the 120-qubit `MRIZKA` grid, including `VLQ` (the Ostrava machine, 24 qubits around a resonator; the default) and ion and atom machines (`IONTY`, `DRAHA`, `ATOMY`) where Karel carries coins. Their text lives in
   `js/architectures.js`.
 - **UČENÍ and MĚSTO from KVANT** add the quantum buttons, and in MĚSTO the `QUBIT`
   tool (key **Q**) places and removes houses. ULOŽ/NAČTI there use the architecture
@@ -145,7 +143,7 @@ position of Karel; the dictionary is shared.
 | --- | --- |
 | `js/core.js` | Pure world model, parser, formatter, interpreter, MES/KAR codecs |
 | `js/quantum.js` | Qubit engine (stabilizer tableau), quantum city, architecture text format |
-| `js/architectures.js` | Text of the four built-in quantum cities |
+| `js/architectures.js` | Text of the twelve built-in quantum cities |
 | `js/app.js` | Canvas rendering, accessible button overlays, teaching UI, browser integration, localization edge |
 | `js/original-data.js` | Generated local copies of original example bytes and glyph data |
 | `locales/cz.js`, `locales/en.js` | Locale data: words, sentences, help pages, and panel/dialog strings (Czech is the canonical template) |
@@ -187,7 +185,7 @@ automatically.
 ## Verification
 
 ```sh
-npm test                       # 44 checks: 20 model/language/format, 12 qubit engine, 12 KVANT commands
+npm test                       # 48 checks: 20 model/language/format, 12 qubit engine, 16 KVANT commands
 python3 -m pip install playwright pillow
 python3 tests/browser.py        # 13 Chrome end-to-end checks, opening file:// directly
 python3 tests/browser_kvant.py  # 29 KVANT end-to-end checks

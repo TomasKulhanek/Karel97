@@ -238,7 +238,8 @@ with sync_playwright() as playwright:
     click('quantum-machine')
     dialog = page.locator('#architecture-dialog')
     expect(dialog).to_be_visible()
-    for name in ('LABORATOR', 'RADA', 'VLQ', 'MRIZKA'):
+    expect(dialog.locator('[data-arch]')).to_have_count(12)
+    for name in ('LABORATOR', 'PETKA', 'RADA', 'KRUH', 'VLQ', 'OPRAVA', 'CTVEREC', 'PLAST', 'MRIZKA', 'IONTY', 'DRAHA', 'ATOMY'):
         expect(dialog.locator(f'[data-arch="{name}"]')).to_contain_text(name)
     expect(dialog.locator('[data-arch="LABORATOR"]')).to_contain_text('Tri sousedni qubity')
     page.screenshot(path=str(OUTPUT / 'web-kvant-chooser.png'), full_page=True)

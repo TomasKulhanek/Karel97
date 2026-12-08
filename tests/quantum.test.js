@@ -64,7 +64,7 @@ test('MRIZKA has 120 houses and 218 links; LABORATOR and RADA as specified', () 
   assert.deepEqual(lab.homes, [C.index(3, 5), C.index(4, 5), C.index(5, 5)]); assert.deepEqual(lab.start, { x: 3, y: 5, direction: 0 });
   const row = Q.parseArchitecture(A.RADA);
   assert.equal(row.homes.length, 12); assert.equal(Q.linkList(row).length, 11); assert.equal(row.moving, 'NE');
-  assert.deepEqual(A.ORDER, ['LABORATOR', 'RADA', 'VLQ', 'MRIZKA']);
+  assert.deepEqual(A.ORDER, ['LABORATOR', 'PETKA', 'RADA', 'KRUH', 'VLQ', 'OPRAVA', 'CTVEREC', 'PLAST', 'MRIZKA', 'IONTY', 'DRAHA', 'ATOMY']);
 });
 test('architecture text round-trips and settings are tolerant of case and diacritics', () => {
   for (const name of ['LABORATOR', 'RADA', 'VLQ', 'MRIZKA']) assert.equal(Q.formatArchitecture(Q.parseArchitecture(A[name])), A[name]);

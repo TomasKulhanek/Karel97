@@ -118,3 +118,41 @@ test('MRIZKA steps stay fast with every qubit entangled', () => {
   run(world, 'PRIKAZ T OPAKUJ 11 KRAT ROZTOC PROVAZ ZMER KROK KONEC KONEC');
   assert.ok(performance.now() - start < 200);
 });
+test('every built-in architecture parses with its qubit count and round-trips', () => {
+  const counts = { LABORATOR: 3, PETKA: 5, RADA: 12, KRUH: 16, VLQ: 24, OPRAVA: 25, CTVEREC: 54, PLAST: 73, MRIZKA: 120, IONTY: 20, DRAHA: 16, ATOMY: 60 };
+  assert.deepEqual(A.ORDER, Object.keys(counts));
+  for (const [name, count] of Object.entries(counts)) {
+    const arch = Q.parseArchitecture(A[name]);
+    assert.equal(arch.homes.length, count, name); assert.equal(Q.formatArchitecture(arch), A[name]);
+  }
+  assert.ok(Q.linkList(Q.parseArchitecture(A.KRUH)).length === 16);
+});
+test('IONTY entangles any two coins by carrying one next to the other', () => {
+  // Karel starts in the free row A6: fetch house 1 (A5), set it down on J6 above house 20 (J7), ROZTOC, PROVAZ, carry it back.
+  const program = `PRIKAZ T VLEVOVBOK KROK ZVEDNI VLEVOVBOK VLEVOVBOK KROK VLEVOVBOK OPAKUJ 9 KRAT KROK KONEC POLOZ ROZTOC
+    VLEVOVBOK VLEVOVBOK VLEVOVBOK PROVAZ VLEVOVBOK ZVEDNI VLEVOVBOK VLEVOVBOK OPAKUJ 9 KRAT KROK KONEC VLEVOVBOK VLEVOVBOK VLEVOVBOK KROK POLOZ KONEC`;
+  const seen = new Set();
+  for (let n = 0; n < 50; n++) {
+    const world = run(city('IONTY'), program);
+    assert.equal(world.coins[0], world.arch.homes[0]); assert.equal(world.carried, -1);
+    const a = Q.measure(world.state, 0, Math.random).value;
+    assert.equal(Q.measure(world.state, 19, Math.random).value, a); seen.add(a);
+  }
+  assert.deepEqual([...seen].sort(), [0, 1]);
+});
+test('DRAHA links only inside the gate zone', () => {
+  // Karel starts inside the loop at D5. Carry D4 to E5 and E4 to F5: the two coins in the gate zone link.
+  const program = `PRIKAZ T KROK ZVEDNI VLEVOVBOK VLEVOVBOK KROK VLEVOVBOK KROK POLOZ
+    VLEVOVBOK KROK ZVEDNI VLEVOVBOK VLEVOVBOK KROK VLEVOVBOK KROK POLOZ ROZTOC VLEVOVBOK VLEVOVBOK PROVAZ KONEC`;
+  for (let n = 0; n < 50; n++) {
+    const world = run(city('DRAHA'), program);
+    assert.deepEqual([world.coins[1], world.coins[2]], [C.index(4, 4), C.index(5, 4)]);
+    const a = Q.measure(world.state, 1, Math.random).value;
+    assert.equal(Q.measure(world.state, 2, Math.random).value, a);
+  }
+  // Two neighbouring track houses (D4 and C4) are not in the zone.
+  assert.throws(() => run(city('DRAHA'), 'PRIKAZ T KROK VLEVOVBOK PROVAZ KONEC'), { message: 'Tyto qubity nejsou propojeny.' });
+});
+test('MRIZKA and RADA refuse moving coins', () => {
+  for (const name of ['MRIZKA', 'RADA']) assert.throws(() => run(city(name), 'PRIKAZ T ZVEDNI KONEC'), { message: 'V tomto městě se qubity nepřesouvají.' });
+});
