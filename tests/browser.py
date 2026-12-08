@@ -22,7 +22,7 @@ with sync_playwright() as playwright:
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto((ROOT / 'index.html').as_uri())
     expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz')
-    expect(page.locator('.screen-control')).to_have_count(15)
+    expect(page.locator('.screen-control')).to_have_count(16)
     expect(page.locator('#info-panel')).to_be_hidden()
     page.screenshot(path=str(OUTPUT / 'web-work.png'), full_page=True)
 
@@ -257,7 +257,25 @@ with sync_playwright() as playwright:
     def size(control):
         box = page.locator(f'[data-id="{control}"]').bounding_box()
         return [round(box['width']), round(box['height'])]
-    assert size('debug') == size('KROK'), (size('debug'), size('KROK'))   # same as the bitmap buttons
+    width, height = size('KROK')
+    for toggle in ('turbo', 'sound', 'debug'):   # text toggles: bitmap width, a third of its height
+        w, h = size(toggle)
+        assert w == width and abs(h - height / 3) <= 1, (toggle, w, h, width, height)
+    column = ['load', 'turbo', 'sound', 'debug', 'exit']   # right column under NACTI
+    tops = [page.locator(f'[data-id="{c}"]').bounding_box()['y'] for c in column]
+    assert tops == sorted(tops) and len(set(tops)) == len(tops), tops
+    top = lambda c: round(page.locator(f'[data-id="{c}"]').bounding_box()['y'])
+    assert top('exit') == top('ZVEDNI'), (top('exit'), top('ZVEDNI'))   # KONEC level with ZVEDNI
+    expect(page.locator('[data-id="sound"]')).to_have_attribute('aria-pressed', 'false')
+    click('sound')
+    expect(page.locator('[data-id="sound"]')).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('#accessible-status')).to_have_text('Zvuk zapnutý.')
+    click('sound')
+    expect(page.locator('[data-id="sound"]')).to_have_attribute('aria-pressed', 'false')
+    page.locator('#screen').press('F10')
+    expect(page.locator('[data-id="debug"]')).to_have_attribute('aria-pressed', 'true')
+    page.locator('#screen').press('F10')
+    expect(page.locator('[data-id="debug"]')).to_have_attribute('aria-pressed', 'false')
     click('debug')
     expect(page.locator('[data-id="debug"]')).to_have_attribute('aria-pressed', 'true')
     wait_stored('s.debug === true')
@@ -272,7 +290,7 @@ with sync_playwright() as playwright:
     click('debug')
     expect(page.locator('[data-id="debug"]')).to_have_attribute('aria-pressed', 'false')
     click('turbo')
-    print('PASS debug view shows the failing line and depth')
+    print("PASS debug view shows the failing line and depth; ZVUK and LADENI buttons, F10")
 
     page.set_viewport_size({'width': 390, 'height': 844})
     page.screenshot(path=str(OUTPUT / 'web-mobile.png'), full_page=True)

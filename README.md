@@ -83,8 +83,9 @@ as robot movements. A 1,280-frame bound protects recursive execution.
 
 ### Debugging (LADĚNÍ)
 
-The **LADĚNÍ** button below KONEC in the work mode (or typing `LADENI`, `DEBUG` in
-English) toggles a debug view. While a dictionary command runs, the message box grows
+In the work mode the column under NAČTI holds TURBO (F8), the **ZVUK** toggle (F9),
+the **LADĚNÍ** toggle (F10) and KONEC; pressed toggles show which are on.
+LADĚNÍ (or typing `LADENI`, `DEBUG` in English) toggles a debug view. While a dictionary command runs, the message box grows
 a little and shows the running command, its recursion depth (magenta number on the
 right), and four lines of its source: one before, the current line on a yellow bar,
 and two after. After an error the view stays on the failing line, so students can see

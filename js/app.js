@@ -416,10 +416,15 @@
     } else if (baseMode === 'work') {
       [['KROK','step'], ['VLEVOVBOK','turn_left'], ['POLOZ','put'], ['ZVEDNI','pick']].forEach(([name, icon], n) => main(name, name, icon, 358, 10 + n * 55, () => run(name)));
       main('save', tw('ULOZ') + ' (F6)', 'save', 421, 10, openSave); main('load', tw('NACTI') + ' (F7)', 'load', 421, 65, () => openFile(keys.control));
-      main('turbo', tw('TURBO') + ' (F8)', 'turbo', 421, 120, toggleTurbo, { disabled: false, active: turbo, toggle: true });
+      // Under NACTI (ends at y=110): three text toggles a third of a bitmap button
+      // high, 5 px apart, so KONEC lines up with ZVEDNI at y=175.
+      [['turbo', 'TURBO', 'F8', toggleTurbo, turbo], ['sound', 'ZVUK', 'F9', toggleSound, sound], ['debug', 'LADENI', 'F10', toggleDebug, debug]]
+        .forEach(([id, word, key, action, active], n) => {
+          const y = 115 + n * 20;
+          main(id, `${tw(word)} (${key})`, null, 421, y, action, { disabled: false, active, toggle: true, height: 15 });
+          smallText(tw(word), 443, y + 5);
+        });
       main('exit', tw('KONEC'), 'exit', 421, 175, () => { stop(); askFinish(); });
-      main('debug', tw('LADENI'), null, 421, 230, toggleDebug, { disabled: false, active: debug, toggle: true });
-      smallText(tw('LADENI'), 443, 249);
     } else if (baseMode === 'learn') {
       main('edit', tw('OPRAV'), 'edit_command', 358, 10, () => chooseAction('edit'));
       main('flowchart', tw('KOPENOGRAM'), 'flowchart', 358, 65, () => chooseAction('flowchart'));
@@ -799,6 +804,7 @@
     if (event.key === 'F7') { event.preventDefault(); openFile(event.ctrlKey); return; }
     if (event.key === 'F8') { event.preventDefault(); toggleTurbo(); return; }
     if (event.key === 'F9') { event.preventDefault(); toggleSound(); return; }
+    if (event.key === 'F10') { event.preventDefault(); toggleDebug(); return; }
     if (event.key === 'Escape') { event.preventDefault(); if (execution) stop(); else if (draft?.pending) { draft.pending = null; status('Zadej známý příkaz'); } else input.value = ''; return; }
     if (event.key === ' ' && event.target !== input && !event.target.classList.contains('screen-control')) { event.preventDefault(); if (mode !== 'city') togglePlay(); return; }
     if (mode === 'help' && ['PageUp','PageDown'].includes(event.key)) { event.preventDefault(); helpPage = (helpPage + (event.key === 'PageDown' ? 1 : -1) + locale.help.length) % locale.help.length; render(); return; }
