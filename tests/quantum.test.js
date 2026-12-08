@@ -83,6 +83,8 @@ test('faulty architecture files name the line and the problem', () => {
   assert.throws(() => Q.parseArchitecture(lines.filter(line => !line.startsWith('KAREL')).join('\n')), /Chybí nastavení KAREL/);
   assert.throws(() => Q.parseArchitecture(A.LABORATOR.replace('SPOJENI: SOUSEDE', 'SPOJENI: SEZNAM\nSPOJ: D6-F6')), /Řádek \d+: políčka D6-F6 nejsou sousedé/);
   assert.throws(() => Q.parseArchitecture(A.LABORATOR.replace('KAREL: D6', 'KAREL: K6')), /Řádek \d+: neplatná hodnota K6/);
+  // Map rows without the MAPA: line above them: the missing setting is named, not the first row.
+  assert.throws(() => Q.parseArchitecture(A.LABORATOR.replace('MAPA:\n', '')), error => error.message === 'Chybí nastavení MAPA.');
 });
 test('a new city starts with every coin home and 0', () => {
   const world = Q.createCity(Q.parseArchitecture(A.VLQ));

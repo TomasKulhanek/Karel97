@@ -7,6 +7,7 @@ Uses CHROME_PATH, or /usr/bin/google-chrome; no test server or npm packages.
 import io
 import json
 import os
+import re
 import time
 from pathlib import Path
 from PIL import Image
@@ -310,6 +311,130 @@ with sync_playwright() as playwright:
     page.screenshot(path=str(OUTPUT / 'web-kvant-state.png'), full_page=True)
     click('turbo')
     print(f'PASS MRAK on MRIZKA in turbo: {elapsed:.2f} s, twelve probability bars, no animations')
+
+    # UČENÍ entered from KVANT: three columns, the middle one with the quantum words.
+    screen.press('F3')
+    expect(screen).to_have_attribute('data-mode', 'learn')
+    command('QB')
+    for name in ('OTOC', 'ROZTOC', 'PROVAZ', 'ZMER', 'QUBIT'):
+        expect(page.locator(f'[data-id="{name}"]')).to_be_visible()
+
+    def assert_disjoint():
+        boxes = page.evaluate("""() => Array.from(document.querySelectorAll('.screen-control'), element => {
+          const r = element.getBoundingClientRect(); return [element.dataset.id, r.left, r.top, r.right, r.bottom]; })""")
+        for i, (a, *ra) in enumerate(boxes):
+            for b, *rb in boxes[i + 1:]:
+                overlap = min(ra[2], rb[2]) - max(ra[0], rb[0]) > 0.5 and min(ra[3], rb[3]) - max(ra[1], rb[1]) > 0.5
+                assert not overlap, (a, ra, b, rb)
+
+    assert_disjoint()
+    x_of = {name: canvas_box(name)[0] for name in ('KROK', 'OTOC', 'OPAKUJ')}
+    assert x_of['KROK'] < x_of['OTOC'] < x_of['OPAKUJ'], x_of
+    assert canvas_box('OTOC')[0] + canvas_box('OTOC')[2] <= 420 and canvas_box('KROK')[0] >= 320, x_of
+    expect(page.locator('[data-id="QUBIT"]')).to_be_disabled()
+    click('KDYZ')
+    expect(page.locator('[data-id="OTOC"]')).to_be_disabled()
+    expect(page.locator('[data-id="QUBIT"]')).to_be_disabled()
+    click('JE')
+    expect(page.locator('[data-id="QUBIT"]')).to_be_enabled()
+    click('QUBIT')
+    expect(page.locator('[data-id="QUBIT"]')).to_be_disabled()
+    click('OTOC')
+    page.screenshot(path=str(OUTPUT / 'web-kvant-learn.png'), full_page=True)
+    click('KONEC')
+    click('KONEC')
+    click('KONEC')
+    wait_stored("s.commands.some(c => c.name === 'QB')")
+    body = stored("s.commands.find(c => c.name === 'QB').body")
+    assert body == [{'type': 'if', 'condition': 'QUBIT', 'negated': False, 'body': [{'type': 'call', 'name': 'OTOC'}], 'elseBody': []}], body
+    print('PASS UČENÍ from KVANT: three columns without overlaps; KDYZ JE QUBIT OTOC built by clicks')
+
+    # MĚSTO entered from KVANT: the QUBIT tool, the machine button and architecture files.
+    screen.press('F4')
+    expect(screen).to_have_attribute('data-mode', 'city')
+    assert canvas_box('qubit_tool')[:2] == [358, 230], canvas_box('qubit_tool')
+    assert canvas_box('quantum-machine')[:2] == [421, 175], canvas_box('quantum-machine')
+    assert_disjoint()
+    click('quantum-machine')
+    dialog.locator('[data-arch="LABORATOR"]').click()
+    page.wait_for_function("() => document.getElementById('screen').dataset.qubits === '000'")
+    expect(screen).to_have_attribute('data-mode', 'city')
+    screen.focus()
+    screen.press('ArrowUp')   # LABORATOR: Karel and the cursor on D6, a house; D5 is free
+    screen.press('q')
+    page.wait_for_function("() => document.getElementById('screen').dataset.qubits === '0000'")
+    wait_stored("s.quantumCity.includes('. . . Q . . . . . .')")
+    screen.press('p')   # a marker cannot go on a house
+    expect(page.locator('#accessible-status')).to_have_text('Na qubit značku položit nemohu.')
+    assert stored("KarelQuantum.parseArchitecture(s.quantumCity).cells[3 * 12 + 4]") == 0
+    page.screenshot(path=str(OUTPUT / 'web-kvant-city.png'), full_page=True)
+    print('PASS MĚSTO from KVANT: Q places a house; markers stay off houses')
+
+    with page.expect_download() as info:
+        click('save')
+        expect(page.locator('#save-name')).to_have_value('MESTO-LABORATOR.TXT')
+        page.locator('#save-form button[type=submit]').click()
+    download = info.value
+    assert download.suggested_filename == 'MESTO-LABORATOR.TXT', download.suggested_filename
+    saved = Path(download.path()).read_text(encoding='utf-8')
+    assert saved.startswith('NAZEV: LABORATOR\n'), saved
+    assert saved.count('Q') == 4, saved
+
+    screen.press('n')
+    page.wait_for_function("() => document.getElementById('screen').dataset.qubits === ''")
+    print('PASS ULOŽ downloads the architecture text; NOVÉ clears every house')
+
+    def load(name, text):
+        page.locator('#file-input').set_input_files(files=[{'name': name, 'mimeType': 'text/plain', 'buffer': text.encode('utf-8')}])
+
+    mine = saved.replace('NAZEV: LABORATOR', 'NAZEV: MOJE2')
+    load('MOJE2.TXT', mine)
+    expect(page.locator('#accessible-status')).to_have_text('Načteno: MOJE2.TXT')
+    assert qubits() == '0000', qubits()
+    assert 'MOJE2' in page.locator('[data-id="quantum-machine"]').get_attribute('aria-label')
+    page.screenshot(path=str(OUTPUT / 'web-kvant-city-file.png'), full_page=True)
+    map_at = mine.index('MAPA:\n') + len('MAPA:\n')
+    faulty = mine[:map_at] + 'X' + mine[map_at + 1:]
+    load('CHYBA.TXT', faulty)
+    expect(page.locator('#accessible-status')).to_have_text(re.compile(r'^Řádek \d+: neznámý znak X\.$'))
+    assert qubits() == '0000', qubits()
+    assert 'MOJE2' in page.locator('[data-id="quantum-machine"]').get_attribute('aria-label')
+    set_language('en')
+    load('CHYBA.TXT', faulty)
+    expect(page.locator('#accessible-status')).to_have_text(re.compile(r'^Line \d+: unknown character X\.$'))
+    set_language('cz')
+    print('PASS NAČTI takes an edited architecture file; a faulty one is refused by line, in Czech and English')
+
+    classic = stored('JSON.stringify(s.world)')
+    page.locator('#file-input').set_input_files(str(ROOT / 'KAREL.MES'))
+    expect(page.locator('#accessible-status')).to_have_text('Načteno: KAREL.MES')
+    assert qubits() == '', qubits()
+    mes = list((ROOT / 'KAREL.MES').read_bytes())
+    wait_stored("s.quantumCity.startsWith('NAZEV: KAREL\\n')")
+    city = stored("KarelQuantum.parseArchitecture(s.quantumCity)")
+    assert city['cells'] == mes, city['cells']   # walls and markers as in the file
+    assert city['links'] == 'SOUSEDE' and city['moving'] == 'NE' and city['homes'] == [], city
+    assert stored('JSON.stringify(s.world)') == classic   # the classic city is untouched
+    with page.expect_download() as info:
+        click('save')
+        page.locator('#save-form button[type=submit]').click()
+    assert info.value.suggested_filename == 'MESTO-KAREL.TXT', info.value.suggested_filename
+    print('PASS a classic KAREL.MES becomes a quantum layout without qubits; ULOŽ still writes text')
+
+    # A marker Karel puts on the resonator survives a reload, but not in the architecture text.
+    click('quantum-machine')
+    dialog.locator('[data-arch="VLQ"]').click()
+    screen.press('F5')
+    expect(screen).to_have_attribute('data-mode', 'quantum')
+    command('POLOZ')
+    wait_stored('s.quantumCells && s.quantumCells[4 * 12 + 11] === 1')
+    assert stored("KarelQuantum.parseArchitecture(s.quantumCity).kinds[4 * 12 + 11]") == 'R'
+    page.reload()
+    expect(screen).to_have_attribute('data-mode', 'quantum')
+    command('ZVEDNI')
+    expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz')
+    wait_stored('s.quantumCells[4 * 12 + 11] === 0')
+    print('PASS runtime markers on resonator cells are kept across a reload')
 
     assert not errors, errors
     browser.close()

@@ -18,7 +18,7 @@
     OTOC: 'OTOC', ROZTOC: 'ROZTOC', PROVAZ: 'PROVAZ', ZMER: 'ZMER', QUBIT: 'QUBIT', KVANT: 'KVANT',
   },
   /* Status, message and error sentences. Czech text is canonical; phrases may
-     contain '{0}' placeholders for interpolated command or file names. */
+     contain '{0}' ... '{9}' placeholders for interpolated names and numbers. */
   phrases: {},
   /* The five help pages shown in the POMOC mode. */
   help: [
@@ -75,6 +75,7 @@
     saveCityTitle: 'Uložit město',
     saveDictionaryTitle: 'Uložit slovník',
     saveDescription: 'Soubor lze otevřít i v původním DOS programu.',
+    saveArchitectureDescription: 'Kvantové město jako textový soubor, který lze upravit a znovu načíst. Původní DOS program jej nepřečte.',
     fileName: 'Název souboru',
     download: 'Stáhnout soubor',
     exitTitle: 'Karel má hotovo.',

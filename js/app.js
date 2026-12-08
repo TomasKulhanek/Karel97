@@ -13,15 +13,22 @@
     return 'cz';
   }
   function tw(word) { return locale.words[C.normalize(word)] ?? word; }
+  // Phrases may hold placeholders {0} ... {9}; each filled-in value is shown through tw().
+  const phrasePatterns = new WeakMap();
   function tr(text) {
     const phrases = locale.phrases || {};
     if (phrases[text] !== undefined) return phrases[text];
-    for (const [pattern, value] of Object.entries(phrases)) {
-      const at = pattern.indexOf('{0}');
-      if (at < 0 || !text.startsWith(pattern.slice(0, at))) continue;
-      const head = pattern.slice(0, at), tail = pattern.slice(at + 3);
-      if (text.length >= head.length + tail.length && text.endsWith(tail))
-        return value.replace('{0}', tw(text.slice(head.length, text.length - tail.length)));
+    if (!phrasePatterns.has(phrases)) phrasePatterns.set(phrases, Object.entries(phrases).flatMap(([pattern, value]) => {
+      const slots = [...pattern.matchAll(/\{(\d)\}/g)].map(match => match[1]);
+      if (!slots.length) return [];
+      const source = pattern.split(/\{\d\}/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([\\s\\S]*?)');
+      return [{ regex: new RegExp(`^${source}$`), slots, value }];
+    }));
+    for (const { regex, slots, value } of phrasePatterns.get(phrases)) {
+      const match = regex.exec(text);
+      if (!match) continue;
+      const filled = Object.fromEntries(slots.map((slot, n) => [slot, tw(match[n + 1])]));
+      return value.replace(/\{(\d)\}/g, (all, slot) => filled[slot] ?? all);
     }
     return text;
   }
@@ -105,7 +112,8 @@
     saveTimer = setTimeout(() => {
       try {
         localStorage.setItem(STORAGE, JSON.stringify({ version: 1, world: classicWorld, commands, turbo, sound, archive, debug, selected, archiveEntries,
-          quantumCity: Q.formatArchitecture(quantumLayout()), quantumPose: { x: quantumWorld.x, y: quantumWorld.y, direction: quantumWorld.direction },
+          quantumCity: Q.formatArchitecture(quantumLayout()), quantumCells: quantumWorld.cells,
+          quantumPose: { x: quantumWorld.x, y: quantumWorld.y, direction: quantumWorld.direction },
           lastMode: quantumContext ? 'quantum' : 'work' }));
       }
       catch { $('accessible-status').textContent = tr('Automatické uložení není dostupné. Použij ULOŽ pro stažení souboru.'); }
@@ -113,7 +121,8 @@
   }
   // The layout to remember: markers Karel moved on plain cells, the architecture's own
   // cells elsewhere (a house or resonator under a marker would not survive the text format).
-  // Coins and their state are not stored; they start at home and 0.
+  // Markers on the other cells are stored separately (quantumCells). Coins and their state
+  // are not stored; they start at home and 0.
   function quantumLayout() {
     const { arch, cells } = quantumWorld;
     return { ...arch, cells: cells.map((value, at) => arch.kinds[at] === '.' ? value : arch.cells[at]) };
@@ -136,6 +145,7 @@
     // Work stored before KVANT has none of these fields and keeps the default VLQ city.
     try {
       if (typeof data.quantumCity === 'string') quantumWorld = Q.createCity(Q.parseArchitecture(data.quantumCity));
+      restoreQuantumCells(data.quantumCells);
       const pose = data.quantumPose;
       if (pose) {
         C.validateWorld({ cells: quantumWorld.cells, x: pose.x, y: pose.y, direction: pose.direction });
@@ -143,6 +153,15 @@
       }
     } catch { quantumWorld = defaultQuantumWorld(); }
     if (data.lastMode === 'quantum') { quantumContext = true; mode = 'quantum'; }
+  }
+  // Markers Karel left on resonator and gate-zone cells, which the architecture text cannot
+  // hold. Used only when the walls agree with the layout; houses stay clear, as every coin is home.
+  function restoreQuantumCells(cells) {
+    const { arch } = quantumWorld;
+    if (!Array.isArray(cells) || cells.length !== 120) return;
+    const fits = (value, at) => (value === C.WALL) === (arch.cells[at] === C.WALL) && (value === C.WALL || (Number.isInteger(value) && value >= 0 && value <= 9));
+    if (!cells.every(fits)) return;
+    quantumWorld.cells = cells.map((value, at) => 'QP'.includes(arch.kinds[at]) ? 0 : value);
   }
   // Whole-dictionary checks before it is accepted. KAR encoding measures the 16 KiB limit;
   // a dictionary with quantum commands cannot be KAR, so it is measured with every quantum
@@ -166,7 +185,8 @@
       const image = new Image(); image.onload = () => { images[name] = image; resolve(); };
       image.onerror = () => reject(new Error(`Chybí bitmapa ${name}.`)); image.src = path;
     })));
-    for (const name of ['robot_body', 'robot_animation_1', 'robot_animation_2', 'robot_animation_3']) images[name + '_blue'] = blueCopy(images[name + '_keyed']);
+    // The city cursor marks where Karel will stand on leaving MĚSTO, so it turns blue with him.
+    for (const name of ['robot_body', 'robot_animation_1', 'robot_animation_2', 'robot_animation_3', 'city_cursor']) images[name + '_blue'] = blueCopy(images[name + '_keyed']);
     // The direction arrow on Karel's chest sits on a patch of his yellow.
     for (const name of ['direction_east', 'direction_north', 'direction_west', 'direction_south']) images[name + '_blue'] = blueCopy(images[name]);
     images.tab_work_blue = blueCopy(images.tab_work);
@@ -241,6 +261,11 @@
     Q: [14,17,17,17,21,18,13], R: [30,17,17,30,20,18,17], S: [14,17,16,14,1,17,14], T: [31,4,4,4,4,4,4],
     U: [17,17,17,17,17,17,14], V: [17,17,17,17,17,10,4], W: [17,17,17,21,21,27,17], X: [17,17,10,4,10,17,17],
     Y: [17,17,10,4,4,4,4], Z: [31,1,2,4,8,16,31],
+    // Digits and a little punctuation, for architecture names such as MOJE2.
+    0: [14,17,19,21,25,17,14], 1: [4,12,4,4,4,4,14], 2: [14,17,1,2,4,8,31], 3: [31,2,4,2,1,17,14],
+    4: [2,6,10,18,31,2,2], 5: [31,16,30,1,1,17,14], 6: [6,8,16,30,17,17,14], 7: [31,1,2,4,8,8,8],
+    8: [14,17,17,14,17,17,14], 9: [14,17,17,15,1,2,12], '-': [0,0,0,31,0,0,0], '_': [0,0,0,0,0,0,31],
+    '.': [0,0,0,0,0,0,4], ':': [0,0,4,0,0,4,0],
   };
   function smallText(value, centerX, y, color = 0) {
     // Centered at centerX; háček and čárka sit in the two rows above the capitals.
@@ -726,20 +751,30 @@
     const busy = Boolean(execution), pending = Boolean(draft?.pending);
     const main = (id, label, icon, x, y, action, extra = {}) => button(id, label, icon, x, y, action, { disabled: busy, ...extra });
     if (draft) {
+      // From KVANT: three columns. The left column moves left, the right cluster 15 px right,
+      // and a middle column of text buttons holds the quantum commands and, lower, QUBIT.
+      const left = quantumContext ? 324 : 358, shift = quantumContext ? 15 : 0;
+      const conditionOff = !draft.pending || draft.pending.stage !== 'condition';
       [['KROK', 'step'], ['VLEVOVBOK', 'turn_left'], ['POLOZ', 'put'], ['ZVEDNI', 'pick'], ['CHYBA', 'undo_command'], ['KONEC', 'end_command']].forEach(([name, icon], n) =>
-        main(name, tw(name), icon, 358, 10 + n * 55, () => acceptDraft(name), { disabled: pending && name !== 'CHYBA' }));
+        main(name, tw(name), icon, left, 10 + n * 55, () => acceptDraft(name), { disabled: pending && name !== 'CHYBA' }));
       [['OPAKUJ', 'repeat'], ['DOKUD', 'while'], ['KDYZ', 'if']].forEach(([name, icon], n) =>
-        main(name, tw(name), icon, 420, 10 + n * 42, () => acceptDraft(name), { disabled: pending }));
+        main(name, tw(name), icon, 420 + shift, 10 + n * 42, () => acceptDraft(name), { disabled: pending }));
       const options = [
         ['JE','is',410,136], ['NENI','is_not',448,136], ['ZED','condition_wall',428,166],
         ['ZNACKA','condition_marker',410,196], ['PLNO','condition_full',448,196], ['SEVER','condition_north',428,226],
         ['ZAPAD','condition_west',410,251], ['VYCHOD','condition_east',445,251], ['JIH','condition_south',428,276],
         ['NAHODA','condition_random',410,306], ['STISKNUTO','condition_key',448,306],
       ];
-      options.forEach(([name, icon, x, y]) => main(name, tw(name), icon, x, y, () => acceptDraft(name), {
-        disabled: !draft.pending || (['JE', 'NENI'].includes(name) ? draft.pending.kind === 'repeat' : draft.pending.stage !== 'condition'),
+      options.forEach(([name, icon, x, y]) => main(name, tw(name), icon, x + shift, y, () => acceptDraft(name), {
+        disabled: !draft.pending || (['JE', 'NENI'].includes(name) ? draft.pending.kind === 'repeat' : conditionOff),
         active: ['JE', 'NENI'].includes(name) && draft.pending?.stage === 'condition' && (name === 'NENI') === draft.pending.negated,
       }));
+      if (quantumContext) {
+        const textButton = (name, y, disabled) => main(name, tw(name), null, 374, y, () => acceptDraft(name),
+          { disabled, height: 25, paint: (x, top) => smallText(tw(name), x + 22, top + 9) });
+        C.QUANTUM_PRIMITIVES.forEach((name, n) => textButton(name, 10 + n * 30, pending));
+        textButton('QUBIT', 166, conditionOff);   // level with the first condition row (ZED)
+      }
     } else if (baseMode === 'work' || baseMode === 'quantum') {
       [['KROK','step'], ['VLEVOVBOK','turn_left'], ['POLOZ','put'], ['ZVEDNI','pick']].forEach(([name, icon], n) => main(name, name, icon, 358, 10 + n * 55, () => run(name)));
       // KVANT: a 2 x 2 block of drawn buttons under ZVEDNI and KONEC, ending above the LADENI box (y 340).
@@ -771,6 +806,18 @@
       main('save', tw('ULOZ') + ' (F6)', 'save', 421, 10, openSave); main('load', tw('NACTI') + ' (F7)', 'load', 421, 65, () => openFile(false));
       main('new-city', tr('NOVÉ (N)'), 'new_city', 421, 120, newCity);
       text('F6',403,27); text('F7',403,82); text('N',412,137);
+      if (quantumContext) {
+        // A fifth tool under ZVEDNI places and removes a house; the machine button under NOVÉ opens the chooser.
+        main('qubit_tool', `${tw('QUBIT')} (Q)`, null, 358, 230, () => { cityTool = 'qubit_tool'; render(); }, { active: cityTool === 'qubit_tool', toggle: true,
+          paint: (x, y) => { smallText(tw('QUBIT'), x + 22, y + 5); iconCoin(x + 22, y + 28, 8, ZERO); } });
+        text('Q', 350, 247);
+        const name = quantumWorld.arch.name;
+        main('quantum-machine', `${tr('Počítač')}: ${name}`, null, 421, 175, openArchitectures, { width: 80, height: 45, paint: (x, y) => {
+          smallText(C.normalize(tr('Počítač')), x + 40, y + 6);
+          iconCoin(x + 26, y + 22, 5, ONE); fill(x + 32, y + 21, 5, 2, 0); iconCoin(x + 43, y + 22, 5, ZERO); fill(x + 49, y + 21, 5, 2, 0); iconCoin(x + 60, y + 22, 5, HALF, 2);
+          smallText(name.slice(0, 12), x + 40, y + 33);
+        } });
+      }
     }
   }
   function syncControls() {
@@ -835,6 +882,7 @@
     if (next === 'quantum') quantumContext = true;
     if (next === 'work') quantumContext = false;
     world = quantumContext ? quantumWorld : classicWorld;
+    if (!quantumContext && cityTool === 'qubit_tool') cityTool = 'wall_tool';   // the classic city has no qubits
     if (next === 'city' && mode !== 'help') cursor = { x: world.x, y: world.y };
     mode = next; dictionaryAction = ''; viewScroll = 0; debugAt = null;
     status(next === 'learn' ? 'Který příkaz se mám naučit (nebo vypsat)' : next === 'city' ? 'Zadej zdi a značky' : 'Zadej známý příkaz');
@@ -997,7 +1045,9 @@
     commands = next; selected = candidate.name; draft = null; persist(); status('Příkaz je naučený.');
   }
   function acceptDraft(raw) {
-    const name = C.resolve(raw, [...C.PRIMITIVES, ...Object.keys(C.CONDITIONS), ...commands.map(c => c.name), draft.name, 'KDYZ', 'DOKUD', 'OPAKUJ', 'JE', 'NENI', 'KONEC', 'CHYBA']);
+    // The quantum words are offered only when UČENÍ was entered from KVANT.
+    const primitives = quantumContext ? BASIC : C.PRIMITIVES, conditions = [...Object.keys(C.CONDITIONS), ...(quantumContext ? C.QUANTUM_CONDITIONS : [])];
+    const name = C.resolve(raw, [...primitives, ...conditions, ...commands.map(c => c.name), draft.name, 'KDYZ', 'DOKUD', 'OPAKUJ', 'JE', 'NENI', 'KONEC', 'CHYBA']);
     if (name === 'CHYBA') {
       if (draft.pending) draft.pending = null; else draft.actions.pop();
       status('Zadej známý příkaz'); return;
@@ -1010,7 +1060,7 @@
         draft.actions.push({ type: 'open', node: { type: 'repeat', count } }); draft.pending = null; status('Zadej známý příkaz'); return;
       }
       if (['JE', 'NENI'].includes(name)) { pending.negated = name === 'NENI'; pending.stage = 'condition'; status('Která podmínka?'); return; }
-      if (pending.stage !== 'condition' || !Object.hasOwn(C.CONDITIONS, name)) throw new C.KarelError(pending.stage === 'condition' ? 'Která podmínka?' : 'Zvol JE nebo NENI.');
+      if (pending.stage !== 'condition' || !conditions.includes(name)) throw new C.KarelError(pending.stage === 'condition' ? 'Která podmínka?' : 'Zvol JE nebo NENI.');
       draft.actions.push({ type: 'open', node: { type: pending.kind, condition: name, negated: pending.negated } });
       draft.pending = null; status('Zadej známý příkaz'); return;
     }
@@ -1022,7 +1072,7 @@
       draft.pending = { kind: { KDYZ: 'if', DOKUD: 'while', OPAKUJ: 'repeat' }[name], stage: 'polarity', negated: false };
       status(name === 'OPAKUJ' ? 'Kolikrát? (1 až 255)' : 'Zvol JE nebo NENI.');
     } else {
-      if (![...C.PRIMITIVES, ...commands.map(c => c.name), draft.name].includes(name)) throw new C.KarelError(`Neznámý příkaz: ${name}`);
+      if (![...primitives, ...commands.map(c => c.name), draft.name].includes(name)) throw new C.KarelError(`Neznámý příkaz: ${name}`);
       draft.actions.push({ type: 'call', name }); status('Zadej známý příkaz');
     }
   }
@@ -1069,6 +1119,7 @@
   }
   function paintCell(x, y, erase = false, setValue = null) {
     if (mode !== 'city') return;
+    if (world.quantum) return paintQuantumCell(x, y, erase, setValue);
     cursor = { x, y }; const at = C.index(x, y), value = world.cells[at];
     if (setValue !== null) world.cells[at] = setValue;
     else if (erase || cityTool === 'erase_tool') world.cells[at] = 0;
@@ -1078,9 +1129,67 @@
     panelKeep = null;   // a city change ends what the state panel keeps
     persist(); render();
   }
+  // The quantum city editor. The text format holds one character per cell, so a cell is a
+  // wall, markers, a house (Q, P), a resonator (R), a gate zone (Z) or free. Markers go on free
+  // cells only; a house clears the markers under it; a wall replaces whatever was there; SMAŽ
+  // clears walls, markers and houses but leaves the resonator and gate-zone ground. Every
+  // edit makes a new layout and resets the qubits: each coin home at 0.
+  function paintQuantumCell(x, y, erase, setValue) {
+    cursor = { x, y };
+    const { arch } = world, at = C.index(x, y), value = world.cells[at], kind = arch.kinds[at];
+    const cells = world.cells.slice(), kinds = arch.kinds.slice(), house = 'QP'.includes(kind);
+    const refuse = message => { if (message) status(message); else render(); };
+    if (setValue !== null) {
+      if (setValue > 0 && value !== C.WALL && kind !== '.') return refuse(house ? 'Na qubit značku položit nemohu.' : '');
+      cells[at] = setValue;
+    } else if (erase || cityTool === 'erase_tool') { cells[at] = 0; if (house) kinds[at] = '.'; }
+    else if (cityTool === 'wall_tool') { cells[at] = C.WALL; kinds[at] = '.'; }
+    else if (cityTool === 'put' && value !== C.WALL) {
+      if (kind !== '.') return refuse(house ? 'Na qubit značku položit nemohu.' : '');
+      cells[at] = Math.min(9, value + 1);
+    } else if (cityTool === 'pick' && value !== C.WALL) cells[at] = Math.max(0, value - 1);
+    else if (cityTool === 'qubit_tool' && value !== C.WALL) { kinds[at] = house ? '.' : 'Q'; if (!house) cells[at] = 0; }
+    else return render();
+    replaceQuantumLayout({ ...arch, kinds, cells: cells.map((cell, n) => kinds[n] === '.' ? cell : 0) }, cells);
+  }
+  // A new quantum city from an edited, loaded or new layout. Karel keeps his place when he
+  // can; live markers the text cannot hold (on R and Z cells) are kept through liveCells.
+  function replaceQuantumLayout(layout, liveCells = null, pose = null) {
+    const free = n => layout.cells[n] !== C.WALL;
+    let start = layout.start;
+    if (!free(C.index(start.x, start.y))) {
+      const here = C.index(world.x, world.y), first = layout.cells.findIndex((_, n) => free(n));
+      const at = free(here) ? here : first;
+      if (at < 0) return render();   // Karel needs one free cell: the last one stays free
+      start = { x: Math.floor(at / 12), y: at % 12, direction: start.direction };
+    }
+    // Through the text format, so homes, links and every check are exactly those of a loaded file.
+    const arch = Q.parseArchitecture(Q.formatArchitecture({ ...layout, start }));
+    const next = Q.createCity(arch);
+    if (liveCells) next.cells = liveCells.map((cell, n) => 'QP'.includes(arch.kinds[n]) ? 0 : cell);
+    const keep = pose || { x: world.x, y: world.y, direction: world.direction };
+    if (next.cells[C.index(keep.x, keep.y)] !== C.WALL) Object.assign(next, keep);
+    stopCoinAnim(); stateScroll = 0; panelKeep = null;
+    quantumWorld = next; if (quantumContext) world = next;
+    persist(); render();
+  }
+  // A layout without qubits: walls and markers only, Karel at the classic start A12 facing east.
+  function plainLayout(name, cells) {
+    return { name, description: '', links: 'SOUSEDE', moving: 'NE', cells, kinds: Array(120).fill('.'), pairs: [], homes: [], start: { x: 0, y: 11, direction: 0 } };
+  }
+  // Outside MĚSTO a text file is a dictionary unless it opens like an architecture: a ';'
+  // comment or one of its settings (a dictionary opens with PRIKAZ or a # comment).
+  function looksLikeArchitecture(text) {
+    const first = String(text).split('\n').map(line => line.trim()).find(Boolean) || '';
+    return first.startsWith(';') || ['NAZEV', 'POPIS', 'SPOJENI', 'PRESOUVANI', 'KAREL', 'SPOJ', 'MAPA'].includes(C.normalize(first.split(':')[0]));
+  }
   function newCity() {
-    // From KVANT the quantum city starts afresh from its architecture.
-    useWorld(quantumContext ? Q.createCity(quantumWorld.arch) : C.createWorld()); cursor = { x: world.x, y: world.y }; persist(); status('Zadej zdi a značky');
+    // From KVANT the quantum city starts empty: no houses, no walls.
+    if (quantumContext) {
+      replaceQuantumLayout(plainLayout('MESTO', Array(120).fill(0)), null, { x: 0, y: 11, direction: 0 });
+      cursor = { x: world.x, y: world.y }; status('Zadej zdi a značky'); return;
+    }
+    useWorld(C.createWorld()); cursor = { x: world.x, y: world.y }; persist(); status('Zadej zdi a značky');
   }
   // NULUJ: every coin back home at 0; Karel stays where he is.
   function resetQuantum() {
@@ -1106,6 +1215,7 @@
     $('architecture-dialog').close();
     stopCoinAnim(); quantumWorld = Q.createCity(Q.parseArchitecture(A[name])); stateScroll = 0; panelKeep = null;
     if (quantumContext) world = quantumWorld;
+    if (mode === 'city') cursor = { x: world.x, y: world.y };
     persist(); status(`Vybraný počítač: ${name}`);
   }
   function openFile(append) {
@@ -1114,9 +1224,12 @@
   }
   function openSave() {
     if (execution || draft) return;
-    saveKind = mode === 'city' || (mode === 'help' && previousMode === 'city') ? 'mes' : 'kar';
-    $('save-title').textContent = locale.gui[saveKind === 'mes' ? 'saveCityTitle' : 'saveDictionaryTitle'];
-    $('save-name').value = saveKind === 'mes' ? 'MESTO.MES' : 'SLOVNIK.KAR';
+    // A quantum city is written as architecture text, never as MES.
+    const city = mode === 'city' || (mode === 'help' && previousMode === 'city');
+    saveKind = city ? (quantumContext ? 'txt' : 'mes') : 'kar';
+    $('save-title').textContent = locale.gui[city ? 'saveCityTitle' : 'saveDictionaryTitle'];
+    $('save-description').textContent = locale.gui[saveKind === 'txt' ? 'saveArchitectureDescription' : 'saveDescription'];
+    $('save-name').value = saveKind === 'txt' ? `MESTO-${quantumWorld.arch.name}.TXT` : saveKind === 'mes' ? 'MESTO.MES' : 'SLOVNIK.KAR';
     $('save-dialog').showModal(); $('save-name').focus();
   }
   function download(bytes, filename, mime = 'application/octet-stream') {
@@ -1197,10 +1310,10 @@
       if (offsets[event.key]) {
         event.preventDefault(); const [dx,dy] = offsets[event.key]; cursor.x = Math.max(0, Math.min(9, cursor.x + dx)); cursor.y = Math.max(0, Math.min(11, cursor.y + dy)); render();
       } else if (/^[0-9]$/.test(event.key)) { event.preventDefault(); paintCell(cursor.x, cursor.y, false, Number(event.key)); }
-      else if (/^[zxp un]$/i.test(event.key)) {
+      else if (/^[zxp un]$/i.test(event.key) || (world.quantum && /^q$/i.test(event.key))) {
         event.preventDefault(); const name = event.key.toUpperCase();
         if (name === 'N') newCity();
-        else if (name !== ' ') { cityTool = { Z: 'wall_tool', X: 'erase_tool', P: 'put', U: 'pick' }[name]; paintCell(cursor.x, cursor.y); }
+        else if (name !== ' ') { cityTool = { Z: 'wall_tool', X: 'erase_tool', P: 'put', U: 'pick', Q: 'qubit_tool' }[name]; paintCell(cursor.x, cursor.y); }
       }
       return;
     }
@@ -1257,10 +1370,10 @@
   $('export-source').onclick = () => download($('source-editor').value, 'PRIKAZY.TXT', 'text/plain;charset=utf-8');
   $('save-form').addEventListener('submit', event => {
     event.preventDefault(); guarded(() => {
-      const bytes = saveKind === 'mes' ? C.encodeMes(world) : C.encodeKar(commands);
+      const bytes = saveKind === 'txt' ? Q.formatArchitecture(quantumLayout()) : saveKind === 'mes' ? C.encodeMes(world) : C.encodeKar(commands);
       let filename = $('save-name').value.trim().replace(/[\\/:*?"<>|]/g, '_');
       if (!filename.toLowerCase().endsWith('.' + saveKind)) filename += '.' + saveKind.toUpperCase();
-      download(bytes, filename); $('save-dialog').close(); status('Soubor stažen.');
+      download(bytes, filename, saveKind === 'txt' ? 'text/plain;charset=utf-8' : undefined); $('save-dialog').close(); status('Soubor stažen.');
       if (archive && archiveEntries.length && saveKind === 'kar') download(archiveEntries.join('\n\n'), 'ARCHIV.TXT', 'text/plain;charset=utf-8');
     });
   });
@@ -1268,7 +1381,18 @@
     const file = event.target.files[0]; if (!file) return;
     try {
       if (file.size > 1024 * 1024) throw new C.KarelError('Soubor je příliš velký.');
-      if (/\.mes$/i.test(file.name)) {
+      const cityMode = mode === 'city' || (mode === 'help' && previousMode === 'city');
+      if (quantumContext && /\.mes$/i.test(file.name)) {
+        // A classic city becomes a quantum layout without qubits; the classic city is untouched.
+        const cells = C.decodeMes(await file.arrayBuffer());
+        replaceQuantumLayout(plainLayout(C.normalize(file.name.replace(/\.mes$/i, '')) || 'MESTO', cells), null, { x: 0, y: 11, direction: 0 });
+        cursor = { x: world.x, y: world.y }; mode = 'city';
+      } else if (quantumContext && !/\.(kar|json)$/i.test(file.name) && (cityMode || looksLikeArchitecture(await file.text()))) {
+        // Parsed in full before anything changes: a faulty file leaves the city as it was.
+        const arch = Q.parseArchitecture(await file.text());
+        replaceQuantumLayout(arch, null, arch.start);
+        if (cityMode) cursor = { x: world.x, y: world.y };
+      } else if (/\.mes$/i.test(file.name)) {
         const cells = C.decodeMes(await file.arrayBuffer()); world.cells = cells; panelKeep = null;
         if (world.cells[C.index(world.x, world.y)] === C.WALL) {
           const free = cells.findIndex(cell => cell !== C.WALL); if (free >= 0) { world.x = Math.floor(free / 12); world.y = free % 12; }

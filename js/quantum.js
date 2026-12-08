@@ -216,6 +216,8 @@
         continue;
       }
       const colon = line.indexOf(':');
+      // A map row before any MAPA: line means the line is missing, not that the row is a setting.
+      if (colon < 0 && line.split(/\s+/).length === WIDTH) fail('Chybí nastavení MAPA.');
       const key = normalize(colon < 0 ? line : line.slice(0, colon)), value = colon < 0 ? '' : line.slice(colon + 1).trim(), norm = normalize(value);
       if (!SETTINGS.includes(key)) fail(`Řádek ${no}: neznámé nastavení ${line}.`);
       const invalid = () => fail(`Řádek ${no}: neplatná hodnota ${value}.`);

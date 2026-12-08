@@ -1,6 +1,6 @@
 /* English locale. Word keys are normalized canonical (Czech, as in js/core.js);
    values are the English words accepted on the command line and shown in the UI.
-   Status texts are looked up as whole sentences; '{0}' fills in a command or
+   Status texts are looked up as whole sentences; '{0}' ... '{9}' fill in a command or
    file name. Adding a language: copy locales/cz.js, translate, register here,
    add one <script> tag in index.html. */
 (window.KarelLocales = window.KarelLocales || {}).en = {
@@ -131,6 +131,15 @@
     'Počítač': 'Machine',
     'Všechny qubity jsou na 0.': 'All qubits are back at 0.',
     'Vybraný počítač: {0}': 'Chosen machine: {0}',
+    /* Architecture files (js/quantum.js parseArchitecture). */
+    'Řádek {0}: mapa musí mít 12 řádků po 10 políčkách.': 'Line {0}: the map must have 12 rows of 10 cells.',
+    'Řádek {0}: neznámý znak {1}.': 'Line {0}: unknown character {1}.',
+    'Řádek {0}: neznámé nastavení {1}.': 'Line {0}: unknown setting {1}.',
+    'Řádek {0}: neplatná hodnota {1}.': 'Line {0}: invalid value {1}.',
+    'Řádek {0}: políčka {1} nejsou sousedé.': 'Line {0}: the cells {1} are not neighbours.',
+    'Řádek {0}: Karel nemůže stát ve zdi.': 'Line {0}: Karel cannot stand in a wall.',
+    'Chybí nastavení {0}.': 'The setting {0} is missing.',
+    'Mapa má víc než {0} qubitů.': 'The map has more than {0} qubits.',
     /* Descriptions of the built-in architectures (js/architectures.js, POPIS). */
     'Tri sousedni qubity v rade: nejmensi model, ve kterem lze vyzkouset superpozici a provazani; nezna sum ani chyby.': 'Three neighbouring qubits in a row: the smallest model in which superposition and linking can be tried; it knows no noise or errors.',
     'Dvanact qubitu v jedne rade, kazdy jen se sousedy; zjednodusuje skutecny retezec tim, ze qubity nelze presouvat.': 'Twelve qubits in one row, each linked only to its neighbours; it simplifies a real chain in that qubits cannot be moved.',
@@ -189,6 +198,7 @@
     saveCityTitle: 'Save the city',
     saveDictionaryTitle: 'Save the dictionary',
     saveDescription: 'The file can also be opened in the original DOS program.',
+    saveArchitectureDescription: 'The quantum city as a text file that can be edited and loaded again. The original DOS program cannot read it.',
     fileName: 'File name',
     download: 'Download the file',
     exitTitle: 'Karel is done.',
