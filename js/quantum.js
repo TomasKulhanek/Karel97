@@ -311,7 +311,7 @@
   const away = (world, q) => world.coins[q] !== world.arch.homes[q];
   const randomOf = input => (input && input.random) || Math.random;
 
-  // true when handled; false leaves the classic marker behaviour (non-coin ZVEDNI / POLOZ, KROK, VLEVOVBOK).
+  // true when handled; false leaves the classic marker behaviour (ZVEDNI / POLOZ off coins with nothing carried, KROK, VLEVOVBOK).
   function primitive(world, name, input = {}) {
     const { index, front, isWall } = core(), here = index(world.x, world.y), coin = coinAt(world, here);
     const needCoin = () => { if (coin < 0) fail('Tady není qubit.'); };
@@ -327,8 +327,8 @@
         applyCnot(world.state, coin, target); return true;
       }
       case 'ZVEDNI':
-        if (coin < 0) return false;
         if (world.carried >= 0) fail('Už nesu qubit.');
+        if (coin < 0) return false;
         if (world.arch.moving === 'NE') fail('V tomto městě se qubity nepřesouvají.');
         if (world.arch.moving === 'JEDEN' && world.coins.some((_, q) => q !== coin && away(world, q))) fail('Rezonátor je obsazen.');
         world.coins[coin] = -1; world.carried = coin; return true;

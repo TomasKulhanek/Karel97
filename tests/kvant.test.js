@@ -93,6 +93,13 @@ test('every error stops the run with its message', () => {
   assert.throws(() => run(classic, 'PRIKAZ T KROK OTOC KONEC'), { message: 'Tento příkaz umím jen v kvantovém městě.' });
   assert.equal(JSON.stringify(classic), before);
 });
+test('ZVEDNI while carrying refuses on every cell and leaves markers alone', () => {
+  const carry = 'PRIKAZ T VLEVOVBOK KROK ZVEDNI KROK ZVEDNI KONEC';
+  assert.throws(() => run(city('VLQ'), carry), { message: 'Už nesu qubit.' });
+  const world = city('VLQ'); world.cells[C.index(2, 11)] = 1;
+  assert.throws(() => run(world, carry), { message: 'Už nesu qubit.' });
+  assert.equal(world.cells[C.index(2, 11)], 1); assert.equal(world.carried, 22);
+});
 test('RADA moves a value along the line with taught swaps', () => {
   const world = run(city('RADA'), LIB + 'PRIKAZ T OTOC SWAP KROK SWAP KONEC');
   assert.deepEqual([0, 1, 2].map(q => Q.value(world, q)), [0, 0, 1]);
