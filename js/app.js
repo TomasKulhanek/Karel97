@@ -160,10 +160,20 @@
   // it). Work that stored it unchanged gets today's VLQ.
   const PREVIOUS_VLQ = ['NAZEV: VLQ', 'POPIS: Kvantový počítač VLQ v Ostravě: 24 qubitů kolem jednoho rezonátoru.', 'SPOJENI: REZONATOR',
     'PRESOUVANI: JEDEN', 'KAREL: E12 SEVER', 'MAPA:', ...Array(12).fill('. . . Q R Q . . . .'), ''].join('\n');
+  // Stored text carries the pupil's markers on plain cells, so it is compared by structure
+  // (name, description, rules, kinds, walls, start), not as exact text; the markers are kept.
+  function migratedCity(text) {
+    const old = Q.parseArchitecture(text), was = Q.parseArchitecture(PREVIOUS_VLQ), wall = arch => arch.cells.map(v => v === C.WALL).join();
+    const same = ['name', 'description', 'links', 'moving'].every(key => old[key] === was[key]) && old.kinds.join() === was.kinds.join()
+      && wall(old) === wall(was) && JSON.stringify(old.start) === JSON.stringify(was.start);
+    if (!same) return text;
+    const now = Q.parseArchitecture(A.VLQ);
+    return Q.formatArchitecture({ ...now, cells: old.cells.map((value, at) => QUBIT_KINDS.includes(now.kinds[at]) ? 0 : value) });
+  }
   function restoreQuantum(data) {
     // Work stored before KVANT has none of these fields and keeps the default VLQ city.
     try {
-      if (typeof data.quantumCity === 'string') quantumWorld = Q.createCity(Q.parseArchitecture(data.quantumCity === PREVIOUS_VLQ ? A.VLQ : data.quantumCity));
+      if (typeof data.quantumCity === 'string') quantumWorld = Q.createCity(Q.parseArchitecture(migratedCity(data.quantumCity)));
       restoreQuantumCells(data.quantumCells);
       const pose = data.quantumPose;
       if (pose) {
@@ -464,7 +474,8 @@
     const under = mode === 'city' ? -1 : C.index(world.x, world.y), [fx, fy] = C.front(world);
     const ahead = mode === 'city' || C.isWall(world, fx, fy) ? -1 : C.index(fx, fy), used = coinAnim?.world === world ? coinAnim.cells : {};
     const spot = at => at === under ? [cellLeft(at) + 23, cellTop(at) + 27, 5] : [cellLeft(at) + 14, cellTop(at) + 16, 9];
-    const stripCell = q => { const cells = arch.resonators[q - houses]; return [used[q], under, ahead].find(at => cells.includes(at)) ?? cells[0]; };
+    const stripCell = q => { const cells = arch.resonators[q - houses]; const near = at => Math.abs(at % 12 - world.y) + Math.abs(Math.floor(at / 12) - world.x);
+      return [used[q], under, ahead].find(at => cells.includes(at)) ?? cells.reduce((best, at) => near(at) < near(best) ? at : best); };
     const coinAt = q => spot(q < houses ? world.coins[q] : stripCell(q));
     const frame = coinAnimFrame(coins);
     arch.resonators.forEach((_, r) => drawResonator(arch, r, frame.looks[houses + r]));

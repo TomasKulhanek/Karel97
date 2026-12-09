@@ -509,6 +509,22 @@ with sync_playwright() as playwright:
     wait_stored('s.quantumCity === KarelArchitectures.VLQ && s.quantumCells[4 * 12 + 5] === 0')
     print("PASS yesterday's stored VLQ loads as the resonator VLQ, without markers on the avenue")
 
+    # The same stored VLQ with a marker Karel left on a plain cell (A1) is still yesterday's VLQ:
+    # it migrates and keeps the marker.
+    page.evaluate("""text => { const s = JSON.parse(localStorage.getItem('karel97.web.v1'));
+      s.quantumCity = text.replace('MAPA:\\n.', 'MAPA:\\n1'); s.quantumCells = Array(120).fill(0); s.quantumCells[0] = 1;
+      delete s.quantumPose; s.lastMode = 'work'; localStorage.setItem('karel97.web.v1', JSON.stringify(s)); }""", old_vlq)
+    page.reload()
+    screen.press('F5')
+    expect(screen).to_have_attribute('data-mode', 'quantum')
+    assert qubits() == '0' * 25, qubits()
+    command('VLEVOVBOK')
+    command('KROK')
+    command('ZVEDNI')   # house 23, D12
+    expect(page.locator('#accessible-status')).to_have_text('V tomto městě se qubity nepřesouvají.')
+    wait_stored('s.quantumCity.includes("MAPA:\\n1 ") && s.quantumCells[0] === 1 && s.quantumCity.includes("PRESOUVANI: NE")')
+    print("PASS yesterday's stored VLQ with a marker on a plain cell still migrates, keeping the marker")
+
     # Saving a dictionary with quantum commands: a note, the whole dictionary as text, or a KAR without them.
     screen.press('F3')
     click('edit')

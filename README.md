@@ -118,9 +118,9 @@ position of Karel; the dictionary is shared.
   group. Standing on any of its cells, Karel's commands act on `R`; `PROVAZ` works from a
   house onto the avenue and back. Two far houses A and B are linked through it: `PROVAZ`
   house A → R, R → house B, then house A → R again, which leaves `R` at 0.
-- **Four commands** act on the coin under Karel: `OTOC` (FLIP, X gate), `ROZTOC`
+- **Four commands** act on the qubit under Karel (a coin, or `R` on the avenue): `OTOC` (FLIP, X gate), `ROZTOC`
   (TOSS, Hadamard), `PROVAZ` (LINK, CNOT onto the coin ahead along a link) and `ZMER`
-  (MEASURE). The condition `QUBIT` asks whether a coin lies under Karel; `ZNACKA` on a
+  (MEASURE). The condition `QUBIT` asks whether Karel stands on a qubit; `ZNACKA` on a
   coin measures it. A command that uses them stops in classic PRÁCE with
   *Tento příkaz umím jen v kvantovém městě.*
 - **State panel** under the dictionary: amplitude bars for up to four undecided
@@ -191,10 +191,10 @@ automatically.
 ## Verification
 
 ```sh
-npm test                       # 49 checks: 20 model/language/format, 12 qubit engine, 17 KVANT commands
+npm test                       # 54 checks: 20 model/language/format, 12 qubit engine, 22 KVANT commands
 python3 -m pip install playwright pillow
 python3 tests/browser.py        # 14 Chrome end-to-end checks, opening file:// directly
-python3 tests/browser_kvant.py  # 35 KVANT end-to-end checks
+python3 tests/browser_kvant.py  # 38 KVANT end-to-end checks
 ```
 
 The browser check uses `/usr/bin/google-chrome`; override it with `CHROME_PATH`.
