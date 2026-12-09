@@ -113,6 +113,11 @@ position of Karel; the dictionary is shared.
 - **Qubits** are coins in numbered houses: an empty ring is 0, a full disc 1, a partly
   filled coin is undecided (its filling is the chance of 1); coins linked together
   share a coloured rim. The engine computes the true joint state, entanglement included.
+- **The resonator** (`R` cells, the avenue of `VLQ`) is one more qubit, `R`: a bar along
+  the strip, empty at 0, filled at 1, partly filled while undecided, with the rim of its
+  group. Standing on any of its cells, Karel's commands act on `R`; `PROVAZ` works from a
+  house onto the avenue and back. Two far houses A and B are linked through it: `PROVAZ`
+  house A → R, R → house B, then house A → R again, which leaves `R` at 0.
 - **Four commands** act on the coin under Karel: `OTOC` (FLIP, X gate), `ROZTOC`
   (TOSS, Hadamard), `PROVAZ` (LINK, CNOT onto the coin ahead along a link) and `ZMER`
   (MEASURE). The condition `QUBIT` asks whether a coin lies under Karel; `ZNACKA` on a
@@ -120,7 +125,7 @@ position of Karel; the dictionary is shared.
   *Tento příkaz umím jen v kvantovém městě.*
 - **State panel** under the dictionary: amplitude bars for up to four undecided
   qubits, probability bars for more; **NULUJ** (RESET) returns every coin to 0.
-- **Cities** (the machine button opens the chooser): twelve built-in architectures from the three-qubit `LABORATOR` to the 120-qubit `MRIZKA` grid, including `VLQ` (the Ostrava machine, 24 qubits around a resonator; the default) and ion and atom machines (`IONTY`, `DRAHA`, `ATOMY`) where Karel carries coins; in `IONTY`, which links any two neighbouring cells, only the links of cells holding a coin are drawn. Their text lives in
+- **Cities** (the machine button opens the chooser): twelve built-in architectures from the three-qubit `LABORATOR` to the 120-qubit `MRIZKA` grid, including `VLQ` (the Ostrava machine, 24 houses around the resonator qubit `R`; the default) and ion and atom machines (`IONTY`, `DRAHA`, `ATOMY`) where Karel carries coins; in `IONTY`, which links any two neighbouring cells, only the links of cells holding a coin are drawn. Their text lives in
   `js/architectures.js`.
 - **UČENÍ and MĚSTO from KVANT** add the quantum buttons, and in MĚSTO the `QUBIT`
   tool (key **Q**) places and removes houses; resonator and gate-zone cells take no walls,
@@ -200,7 +205,8 @@ the debug view, and a mobile viewport. `browser_kvant.py` covers the KVANT mode:
 without reload, the commands and their animations, the state panel, the chooser,
 UČENÍ and MĚSTO from KVANT, architecture files, quantum dictionary saving, the `_K`
 renames on import and restore, the KVANT help page in both languages, classic dot
-shortcuts, resonator protection in MĚSTO, rim colours of twelve pairs and the IONTY links.
+shortcuts, resonator protection in MĚSTO, the VLQ resonator qubit (twelve pairs through `R`
+with their rim colours, two far houses, older stored VLQ), and carrying and links in IONTY.
 Screenshots and results are in [`artifacts/`](artifacts/).
 
 A newly encoded dictionary containing **WEBTEST** was also loaded and executed

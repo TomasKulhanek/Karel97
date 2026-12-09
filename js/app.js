@@ -156,10 +156,14 @@
     cursor = { x: world.x, y: world.y };
     return notice;
   }
+  // The built-in VLQ before its avenue became the resonator qubit R (coins were carried onto
+  // it). Work that stored it unchanged gets today's VLQ.
+  const PREVIOUS_VLQ = ['NAZEV: VLQ', 'POPIS: Kvantový počítač VLQ v Ostravě: 24 qubitů kolem jednoho rezonátoru.', 'SPOJENI: REZONATOR',
+    'PRESOUVANI: JEDEN', 'KAREL: E12 SEVER', 'MAPA:', ...Array(12).fill('. . . Q R Q . . . .'), ''].join('\n');
   function restoreQuantum(data) {
     // Work stored before KVANT has none of these fields and keeps the default VLQ city.
     try {
-      if (typeof data.quantumCity === 'string') quantumWorld = Q.createCity(Q.parseArchitecture(data.quantumCity));
+      if (typeof data.quantumCity === 'string') quantumWorld = Q.createCity(Q.parseArchitecture(data.quantumCity === PREVIOUS_VLQ ? A.VLQ : data.quantumCity));
       restoreQuantumCells(data.quantumCells);
       const pose = data.quantumPose;
       if (pose) {
@@ -169,14 +173,16 @@
     } catch { quantumWorld = defaultQuantumWorld(); }
     if (data.lastMode === 'quantum') { quantumContext = true; mode = 'quantum'; }
   }
-  // Markers Karel left on resonator and gate-zone cells, which the architecture text cannot
-  // hold. Used only when the walls agree with the layout; houses stay clear, as every coin is home.
+  // Markers Karel left on gate-zone cells, which the architecture text cannot hold. Used only
+  // when the walls agree with the layout; qubit cells stay clear: every coin is home, and the
+  // resonator is a qubit (ZNACKA there measures it), so older work's markers on it are dropped.
+  const QUBIT_KINDS = 'QPR';
   function restoreQuantumCells(cells) {
     const { arch } = quantumWorld;
     if (!Array.isArray(cells) || cells.length !== 120) return;
     const fits = (value, at) => (value === C.WALL) === (arch.cells[at] === C.WALL) && (value === C.WALL || (Number.isInteger(value) && value >= 0 && value <= 9));
     if (!cells.every(fits)) return;
-    quantumWorld.cells = cells.map((value, at) => 'QP'.includes(arch.kinds[at]) ? 0 : value);
+    quantumWorld.cells = cells.map((value, at) => QUBIT_KINDS.includes(arch.kinds[at]) ? 0 : value);
   }
   // Whole-dictionary checks before it is accepted. KAR encoding measures the 16 KiB limit;
   // a dictionary with quantum commands cannot be KAR, so it is measured with every quantum
@@ -375,7 +381,8 @@
   // covers every pair of VLQ; only a city with more than twelve groups at once (MRIZKA can
   // hold up to 60 pairs) repeats them, from the first colour on.
   const RIMS = ['#52ff52', '#ff55ff', '#52ffff', '#ffaa00', '#ffaaaa', '#ffff52', '#aa55ff', '#00aa00', '#ad5500', '#00aaad', '#ad00ad', '#aaaa00'];
-  const TINY_DIGITS = [[7,5,5,5,7], [2,6,2,2,7], [7,1,7,4,7], [7,1,7,1,7], [5,5,7,1,1], [7,4,7,1,7], [7,4,7,5,7], [7,1,2,2,2], [7,5,7,5,7], [7,5,7,1,7]];
+  // 3 x 5 digits of the house numbers, and R for a resonator qubit.
+  const TINY_GLYPHS = { ...[[7,5,5,5,7], [2,6,2,2,7], [7,1,7,4,7], [7,1,7,1,7], [5,5,7,1,1], [7,4,7,1,7], [7,4,7,5,7], [7,1,2,2,2], [7,5,7,5,7], [7,5,7,1,7]], R: [6,5,6,5,5] };
   const cellLeft = at => 15 + Math.floor(at / 12) * 30, cellTop = at => 15 + (at % 12) * 34;
   function drawGround() {
     // Resonator and gate-zone cells; the grid line between two cells of one kind is
@@ -390,10 +397,10 @@
       if (right && below && kinds[at + 13] === kind) fill(left + 29, top + 33, 1, 1, color);
     });
   }
-  function tinyNumber(value, x, y, color) {
+  function tinyText(value, x, y, color) {
     ctx.fillStyle = color;
-    for (const digit of String(value)) {
-      TINY_DIGITS[digit].forEach((row, dy) => { for (let dx = 0; dx < 3; dx++) if (row & (4 >> dx)) ctx.fillRect(x + dx, y + dy, 1, 1); });
+    for (const glyph of String(value)) {
+      TINY_GLYPHS[glyph].forEach((row, dy) => { for (let dx = 0; dx < 3; dx++) if (row & (4 >> dx)) ctx.fillRect(x + dx, y + dy, 1, 1); });
       x += 4;
     }
   }
@@ -401,11 +408,11 @@
   // panel and the test hooks: per qubit the share of 1 (0, 1, or 0.5 while undecided), the
   // undecided qubits, their group ids, and the panel's qubits. The panel shows the undecided
   // qubits and those the last quantum command acted on (so a second ROZTOC leaves one bar
-  // standing), in ascending house order; with at most four of them their amplitudes: those of
-  // the undecided ones times the definite value of the others, the first house being the most
-  // significant bit of the combination. Untouched definite qubits stay out.
+  // standing), in qubit order (houses, then resonators); with at most four of them their
+  // amplitudes: those of the undecided ones times the definite value of the others, the first
+  // qubit being the most significant bit of the combination. Untouched definite qubits stay out.
   function quantumSummary() {
-    const { state, arch } = quantumWorld, shares = arch.homes.map((_, q) => Q.probability(state, q));
+    const { state, arch } = quantumWorld, shares = Array.from({ length: Q.qubitCount(arch) }, (_, q) => Q.probability(state, q));
     const open = shares.flatMap((share, q) => share === 0.5 ? [q] : []);
     const panel = [...new Set([...open, ...(panelKeep?.world === quantumWorld ? panelKeep.qubits : [])])].sort((a, b) => a - b);
     let amplitudes = null;
@@ -430,30 +437,42 @@
   }
   const linkLists = new WeakMap();
   // The links drawn: every link of the city, except under VSUDE (any two neighbouring cells),
-  // where only those touching a lying coin are drawn, so they show where PROVAZ can work now.
+  // where only those touching a lying coin or a resonator are drawn, so they show where PROVAZ
+  // can work now.
   function shownLinks(city) {
     if (!linkLists.has(city.arch)) linkLists.set(city.arch, Q.linkList(city.arch));
     const links = linkLists.get(city.arch);
     if (city.arch.links !== 'VSUDE') return links;
-    const lying = new Set(city.coins.filter(at => at >= 0));
+    const lying = new Set([...city.coins.filter(at => at >= 0), ...city.arch.resonators.flat()]);
     return links.filter(([a, b]) => lying.has(a) || lying.has(b));
   }
   function drawQubits(coins) {
-    const { arch } = world;
-    // Links: short bars across the shared border, from rim to rim of the coins they join.
+    const { arch } = world, houses = arch.homes.length, strip = at => arch.kinds[at] === 'R';
+    // Links: short bars across the shared border, from rim to rim of the coins (or the
+    // resonator bar) they join.
     for (const [a, b] of shownLinks(world)) {
       const left = cellLeft(a), top = cellTop(a);
-      if (b === a + 1) fill(left + 13, top + 26, 2, 15, LINK_COLOR);
-      else fill(left + 24, top + 15, 11, 2, LINK_COLOR);
+      if (b === a + 1) { const y1 = top + (strip(a) ? 30 : 26), y2 = cellTop(b) + (strip(b) ? 2 : 6); fill(left + 13, y1, 2, y2 - y1 + 1, LINK_COLOR); }
+      else { const x1 = left + (strip(a) ? 20 : 24), x2 = cellLeft(b) + (strip(b) ? 8 : 4); fill(x1, top + 15, x2 - x1 + 1, 2, LINK_COLOR); }
     }
-    arch.homes.forEach((at, q) => tinyNumber(q + 1, cellLeft(at) + 1, cellTop(at) + 1, NUMBER_COLOR));
-    // A coin is a disc in its cell; under Karel it moves to the free lower-right corner.
-    const under = mode === 'city' ? -1 : C.index(world.x, world.y);
-    const coinAt = q => { const at = world.coins[q]; return at === under ? [cellLeft(at) + 23, cellTop(at) + 27, 5] : [cellLeft(at) + 14, cellTop(at) + 16, 9]; };
+    arch.homes.forEach((at, q) => tinyText(q + 1, cellLeft(at) + 1, cellTop(at) + 1, NUMBER_COLOR));
+    // A resonator qubit is labelled at its north end (its first cell), like a house.
+    arch.resonators.forEach((cells, r) => tinyText(Q.qubitLabel(arch, houses + r), cellLeft(cells[0]) + 1, cellTop(cells[0]) + 1, NUMBER_COLOR));
+    // A coin is a disc in its cell; under Karel it moves to the free lower-right corner. A
+    // resonator's animation plays on one cell of its strip: the one the command used, else
+    // the one under or in front of Karel, else its north end.
+    const under = mode === 'city' ? -1 : C.index(world.x, world.y), [fx, fy] = C.front(world);
+    const ahead = mode === 'city' || C.isWall(world, fx, fy) ? -1 : C.index(fx, fy), used = coinAnim?.world === world ? coinAnim.cells : {};
+    const spot = at => at === under ? [cellLeft(at) + 23, cellTop(at) + 27, 5] : [cellLeft(at) + 14, cellTop(at) + 16, 9];
+    const stripCell = q => { const cells = arch.resonators[q - houses]; return [used[q], under, ahead].find(at => cells.includes(at)) ?? cells[0]; };
+    const coinAt = q => spot(q < houses ? world.coins[q] : stripCell(q));
     const frame = coinAnimFrame(coins);
+    arch.resonators.forEach((_, r) => drawResonator(arch, r, frame.looks[houses + r]));
     world.coins.forEach((at, q) => { if (at >= 0) drawCoin(...coinAt(q), frame.looks[q], frame.squash[q]); });
+    // A flip or toss of a resonator turns a coin of its look on the strip cell.
+    for (let q = houses; q < coins.length; q++) if (frame.squash[q] !== undefined) drawCoin(...coinAt(q), frame.looks[q], frame.squash[q]);
     // A carried coin of the measured group (in Karel's hand, at no cell) gets no flash.
-    for (const q of frame.flash.filter(q => world.coins[q] >= 0)) { const [x, y, r] = coinAt(q); ctx.drawImage(coinSprite(r + 2, 1, 0, 15, 15, ''), x - r - 2, y - r - 2); }
+    for (const q of frame.flash.filter(q => q >= houses || world.coins[q] >= 0)) { const [x, y, r] = coinAt(q); ctx.drawImage(coinSprite(r + 2, 1, 0, 15, 15, ''), x - r - 2, y - r - 2); }
     if (frame.rope) {
       // PROVAZ: a rope grows from the rim of the coin under Karel into the coin in front of him.
       const [x1, y1, r1] = coinAt(frame.rope.from), [x2, y2] = coinAt(frame.rope.to), distance = Math.hypot(x2 - x1, y2 - y1);
@@ -462,23 +481,68 @@
     shownCoins = { world, coins };
     if (coins.some(coin => coin.share === 0.5)) scheduleShimmer();
   }
-  // A quantum command ran (or a ZNACKA measured the coin under Karel, shown as ZMER): the
-  // panel keeps the coins it acted on until the next one, and the command's animation starts.
+  /* A resonator qubit looks like a coin stretched along its strip: a bar 11 px wide through
+     the middle of every strip cell, joined across the borders between them, with the coin's
+     white ring, its red filling at 1 (none at 0) and the rim of its group outside the ring.
+     Undecided, each cell's part of the bar is filled on one side of a turning diameter, as a
+     coin is. The pixel mask of a strip is built once per city, its pictures once per look. */
+  const resonatorMasks = new WeakMap();
+  function resonatorMask(arch, r) {
+    if (!resonatorMasks.has(arch)) resonatorMasks.set(arch, []);
+    const masks = resonatorMasks.get(arch);
+    if (masks[r]) return masks[r];
+    const cells = new Set(arch.resonators[r]), inside = new Set();
+    const rect = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) inside.add(y * 640 + x); };
+    for (const at of cells) {
+      const left = cellLeft(at), top = cellTop(at);
+      rect(left + 9, top + 3, left + 19, top + 29);
+      if (at % 12 < 11 && cells.has(at + 1)) rect(left + 9, top + 29, left + 19, top + 37);
+      if (cells.has(at + 12)) rect(left + 19, top + 11, left + 39, top + 21);
+    }
+    const xs = [...inside].map(p => p % 640), ys = [...inside].map(p => Math.floor(p / 640));
+    return (masks[r] = { inside, left: Math.min(...xs) - 2, top: Math.min(...ys) - 2, right: Math.max(...xs) + 2, bottom: Math.max(...ys) + 2, sprites: new Map() });
+  }
+  function drawResonator(arch, r, { share, rim = '', step }) {
+    const mask = resonatorMask(arch, r), turn = share === 0.5 ? step ?? Math.floor(performance.now() / 200) % 16 : 0, key = [share, turn, rim].join();
+    if (!mask.sprites.has(key)) {
+      const { inside, left, top, right, bottom } = mask, has = (x, y) => inside.has(y * 640 + x), angle = turn * Math.PI / 8;
+      const sprite = document.createElement('canvas'), g = sprite.getContext('2d');
+      sprite.width = right - left + 1; sprite.height = bottom - top + 1;
+      for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) {
+        let color = null;
+        if (!has(x, y)) {
+          if (rim) for (let dy = -2; dy <= 2 && !color; dy++) for (let dx = -2; dx <= 2; dx++) if (has(x + dx, y + dy)) { color = rim; break; }
+        } else if (!has(x - 1, y) || !has(x + 1, y) || !has(x, y - 1) || !has(x, y + 1)) color = 15;
+        else {
+          // The centre of the cell this pixel belongs to (a border pixel to the cell before it).
+          const cx = 15 + Math.floor((x - 15) / 30) * 30 + 14, cy = 15 + Math.floor((y - 15) / 34) * 34 + 16;
+          if (share === 1 || (share === 0.5 && (x - cx) * Math.cos(angle) + (y - cy) * Math.sin(angle) >= 0)) color = 12;
+        }
+        if (color !== null) { g.fillStyle = COLORS[color] || color; g.fillRect(x - left, y - top, 1, 1); }
+      }
+      mask.sprites.set(key, sprite);
+    }
+    ctx.drawImage(mask.sprites.get(key), mask.left, mask.top);
+  }
+  // A quantum command ran (or a ZNACKA measured the qubit under Karel, shown as ZMER): the
+  // panel keeps the qubits it acted on until the next one, and the command's animation starts.
   function quantumStep(name) {
-    const here = world.coins.indexOf(C.index(world.x, world.y));
-    if (!world.quantum || here < 0) return;
-    const target = name === 'PROVAZ' ? world.coins.indexOf(C.index(...C.front(world))) : -1;
+    if (!world.quantum) return;
+    const cell = C.index(world.x, world.y), here = Q.qubitAt(world, cell);
+    if (here < 0) return;
+    const [fx, fy] = C.front(world), ahead = name === 'PROVAZ' && !C.isWall(world, fx, fy) ? C.index(fx, fy) : -1;
+    const target = ahead < 0 ? -1 : Q.qubitAt(world, ahead);
     panelKeep = { world, qubits: target >= 0 ? [here, target] : [here] };
-    startCoinAnim(name, here, target);
+    startCoinAnim(name, here, target, { [here]: cell, [target]: ahead });
   }
   // KVANT command animations. Like the walking sprite they last about two thirds of the
   // step pacing, are skipped in turbo or with Shift, and stop() clears them. A primitive has
   // already changed the state when it yields, so the pictures before it are those of the
-  // last drawn frame.
-  function startCoinAnim(name, here, target) {
+  // last drawn frame. cells holds the cell each qubit was used on (for a resonator's strip).
+  function startCoinAnim(name, here, target, cells) {
     if (turbo || keys.shift || shownCoins?.world !== world) return;
     const half = Math.min(150, (Number($('speed')?.value) || 300) * 0.35), start = performance.now();
-    coinAnim = { name, world, here, target, before: shownCoins.coins, start, end: start + half * 2 };
+    coinAnim = { name, world, here, target, cells, before: shownCoins.coins, start, end: start + half * 2 };
     tickCoinAnim();
   }
   function tickCoinAnim() {
@@ -599,7 +663,7 @@
     text('v', 563, bottom + 6, 15);
   }
   // KVANT state panel under the dictionary: the machine's name (opens the chooser), NULUJ,
-  // and the joint state of the undecided qubits, labelled by house number.
+  // and the joint state of the undecided qubits, labelled by house number, a resonator by R.
   const BAR_UP = COLORS[10], BAR_DOWN = COLORS[12], BAR_AXIS = 332, BAR_HALF = 82, DIGITS_TOP = 422;
   function drawStatePanel({ panel: open, shares, amplitudes }) {
     panel(506, 220, 124, 242, 0);
@@ -613,10 +677,10 @@
     if (amplitudes) drawAmplitudeBars(open, amplitudes); else drawProbabilityBars(open, shares);
     ctx.restore();
   }
-  function houseLabel(q, y) { const value = String(q + 1); tinyNumber(value, 526 - value.length * 4, y, NUMBER_COLOR); }
+  function qubitLabel(q, y) { const value = Q.qubitLabel(quantumWorld.arch, q); tinyText(value, 526 - value.length * 4, y, NUMBER_COLOR); }
   function drawAmplitudeBars(open, amplitudes) {
     // One bar per combination of values, left to right 0...0 to 1...1; its digits are listed
-    // under it, one row per house in ascending order (the first house is the leftmost digit
+    // under it, one row per qubit in ascending order (the first qubit is the leftmost digit
     // of the combination). Height = size of the amplitude; up for +, down for -.
     const count = amplitudes.length, column = 96 / count, width = Math.min(20, column - 2);
     fill(512, BAR_AXIS - BAR_HALF + 1, 3, 1, BAR_UP); fill(513, BAR_AXIS - BAR_HALF, 1, 3, BAR_UP);   // + and - signs
@@ -626,17 +690,17 @@
       const left = 528 + i * column, x = Math.round(left + (column - width) / 2), h = Math.round(Math.abs(amplitude) * BAR_HALF);
       if (amplitude > 0) fill(x, BAR_AXIS - h, width, h, BAR_UP);
       if (amplitude < 0) fill(x, BAR_AXIS + 1, width, h, BAR_DOWN);
-      open.forEach((_, j) => tinyNumber((i >> (open.length - 1 - j)) & 1, Math.round(left + column / 2 - 1.5), DIGITS_TOP + j * 8, COLORS[15]));
+      open.forEach((_, j) => tinyText((i >> (open.length - 1 - j)) & 1, Math.round(left + column / 2 - 1.5), DIGITS_TOP + j * 8, COLORS[15]));
     });
-    open.forEach((q, j) => houseLabel(q, DIGITS_TOP + j * 8));
+    open.forEach((q, j) => qubitLabel(q, DIGITS_TOP + j * 8));
   }
   function drawProbabilityBars(open, shares) {
-    // More than four undecided: one bar per house, its length the probability of 1; the wheel scrolls.
+    // More than four undecided: one bar per qubit, its length the probability of 1; the wheel scrolls.
     const rows = 23;
     stateScroll = Math.max(0, Math.min(stateScroll, open.length - rows));
     open.slice(stateScroll, stateScroll + rows).forEach((q, n) => {
       const y = 248 + n * 9;
-      houseLabel(q, y);
+      qubitLabel(q, y);
       fill(528, y, 92, 5, 8); fill(528, y, Math.round(92 * shares[q]), 5, 12);   // filled like a coin
     });
     if (open.length > rows) fill(623, 248 + Math.round(stateScroll * 206 / open.length), 2, Math.round(rows * 206 / open.length), 15);
@@ -895,9 +959,9 @@
     input.hidden = mode === 'city' || mode === 'help'; input.disabled = Boolean(execution);
     $('sample-button').disabled = Boolean(execution || draft);
     $('archive-export').hidden = archiveEntries.length === 0;
-    // Test hooks: the mode; one character per house (0, 1, ? while undecided), c while carrying;
-    // the amplitudes (up to 4 undecided) or p: and the probabilities of the undecided houses;
-    // the group id per house; the drawn links as cell pairs; the running coin animation; the
+    // Test hooks: the mode; one character per qubit, houses then resonators (0, 1, ? while
+    // undecided), c while carrying; the amplitudes (up to 4 panel qubits) or p: and the
+    // probabilities of the panel qubits; the group id per qubit; the drawn links as cell pairs; the running coin animation; the
     // title of the shown help page.
     const round = value => String(Number(value.toFixed(3)));
     screen.dataset.mode = mode;
@@ -1037,8 +1101,8 @@
             else if (C.QUANTUM_PRIMITIVES.includes(result.value.name)) quantumStep(result.value.name);
             render();
             if (!turbo && !keys.shift) break;
-          } else if (result.value.condition === 'ZNACKA' && world.quantum && world.coins.includes(C.index(world.x, world.y))) {
-            // ZNACKA on a coin measures it exactly as ZMER does: the same picture and pacing.
+          } else if (result.value.condition === 'ZNACKA' && world.quantum && Q.qubitAt(world, C.index(world.x, world.y)) >= 0) {
+            // ZNACKA on a qubit measures it exactly as ZMER does: the same picture and pacing.
             lastPrimitive = performance.now(); quantumStep('ZMER'); render();
             if (!turbo && !keys.shift) break;
           }
@@ -1199,7 +1263,7 @@
     replaceQuantumLayout({ ...arch, kinds, cells: cells.map((cell, n) => kinds[n] === '.' ? cell : 0) }, cells);
   }
   // A new quantum city from an edited, loaded or new layout. Karel keeps his place when he
-  // can; live markers the text cannot hold (on R and Z cells) are kept through liveCells.
+  // can; live markers the text cannot hold (on Z cells) are kept through liveCells.
   function replaceQuantumLayout(layout, liveCells = null, pose = null) {
     const free = n => layout.cells[n] !== C.WALL;
     let start = layout.start;
@@ -1212,7 +1276,7 @@
     // Through the text format, so homes, links and every check are exactly those of a loaded file.
     const arch = Q.parseArchitecture(Q.formatArchitecture({ ...layout, start }));
     const next = Q.createCity(arch);
-    if (liveCells) next.cells = liveCells.map((cell, n) => 'QP'.includes(arch.kinds[n]) ? 0 : cell);
+    if (liveCells) next.cells = liveCells.map((cell, n) => QUBIT_KINDS.includes(arch.kinds[n]) ? 0 : cell);
     const keep = pose || { x: world.x, y: world.y, direction: world.direction };
     if (next.cells[C.index(keep.x, keep.y)] !== C.WALL) Object.assign(next, keep);
     stopCoinAnim(); stateScroll = 0; panelKeep = null;

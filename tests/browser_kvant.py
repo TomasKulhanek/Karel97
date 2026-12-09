@@ -64,6 +64,26 @@ with sync_playwright() as playwright:
         page.locator(f'[data-lang="{code}"]').click()
         page.locator('#info-button').click()
 
+    def amplitudes():
+        return screen.get_attribute('data-amplitudes')
+
+    def wait_amplitudes(value):
+        page.wait_for_function("v => document.getElementById('screen').dataset.amplitudes === v", arg=value)
+
+    def wait_idle():
+        expect(page.locator('#command-input')).to_be_enabled()
+
+    def wait_still():
+        # The run is over and its coin animation has ended.
+        wait_idle()
+        page.wait_for_function("() => !document.getElementById('screen').dataset.anim")
+
+    def record_anims():
+        # Every coin animation name that appears on #screen[data-anim] from now on.
+        page.evaluate("""() => { window.__anims = [];
+          new MutationObserver(() => { const a = document.getElementById('screen').dataset.anim; if (a && window.__anims.at(-1) !== a) window.__anims.push(a); })
+            .observe(document.getElementById('screen'), { attributes: true, attributeFilter: ['data-anim'] }); }""")
+
     page.evaluate('window.__marker = 1')
     screen.press('F5')
     expect(screen).to_have_attribute('data-mode', 'quantum')
@@ -75,11 +95,29 @@ with sync_playwright() as playwright:
         expect(page.locator(f'[data-id="{name}"]')).to_be_visible()
         box = page.locator(f'[data-id="{name}"]').bounding_box()
         assert (round(box['width']), round(box['height'])) == (round(krok['width']), round(krok['height'])), (name, box)
-    assert qubits() == '0' * 24, qubits()
+    assert qubits() == '0' * 25, qubits()   # 24 houses, then the resonator R
     pixels = cell_pixels(4, 11)   # VLQ: Karel starts on E12, the south end of the avenue
     assert any(b > 200 and r < 150 for r, g, b in pixels), 'no blue Karel pixel'
     assert YELLOW not in pixels, 'a yellow Karel pixel in KVANT'
-    print('PASS KVANT buttons, 24 VLQ qubits at 0 and a blue Karel')
+    print('PASS KVANT buttons, 24 VLQ houses and the resonator R at 0, and a blue Karel')
+
+    # The avenue is one qubit R: the commands on it act on R, and the strip shows its value.
+    command('ROZTOC')
+    wait_qubit(24, '?')
+    wait_amplitudes('0.707,0.707')
+    wait_still()
+    command('ROZTOC')
+    wait_qubit(24, '0')
+    wait_still()
+    zero = cell_pixels(4, 5)
+    command('OTOC')
+    wait_qubit(24, '1')
+    wait_still()
+    assert cell_pixels(4, 5) != zero, 'the strip at E6 looks the same for R = 0 and R = 1'
+    command('OTOC')
+    wait_qubit(24, '0')
+    wait_still()
+    print('PASS ROZTOC on the avenue makes R undecided; the strip shows R = 0 and R = 1 apart')
 
     command('VLEVOVBOK')
     command('KROK')
@@ -92,14 +130,25 @@ with sync_playwright() as playwright:
     set_language('cz')
     print('PASS ROZTOC makes house 23 undecided; English TOSS undoes it')
 
+    # PROVAZ from house 23 (D12) onto the avenue: the house is the control, R the target.
+    command('OTOC')
+    wait_qubit(22, '1')
+    command('VLEVOVBOK')
+    command('VLEVOVBOK')
+    command('PROVAZ')
+    wait_qubit(24, '1')
+    assert qubits()[22] == '1', qubits()
+    wait_still()
+    command('OTOC')
     command('ROZTOC')
-    wait_qubit(22, '?')
-    command('ZVEDNI')
-    page.wait_for_function("(document.getElementById('screen').dataset.qubits || '').endsWith('c')")
-    assert qubits() == '0' * 22 + '?0c', qubits()
+    command('PROVAZ')   # R = 1 xor house 23: a Bell pair of the house and the bus
+    wait_amplitudes('0,0.707,0.707,0')   # house 23 is the first digit, R the second
+    groups = screen.get_attribute('data-groups').split(',')
+    assert len(groups) == 25 and groups[22] == groups[24] != '-1', groups
+    wait_still()
     expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz')
     page.screenshot(path=str(OUTPUT / 'web-kvant.png'), full_page=True)
-    print('PASS a carried coin keeps its state and is flagged')
+    print('PASS PROVAZ from house 23 sets R; ROZTOC PROVAZ makes house 23 and R a Bell pair')
 
     # Teach through the UČENÍ editor, entered from KVANT.
     screen.press('F3')
@@ -126,7 +175,7 @@ with sync_playwright() as playwright:
     assert stored('JSON.stringify(s.world)') == classic
     pose = stored('s.quantumPose')
     assert (pose['x'], pose['y']) == (3, 11), pose
-    assert qubits().endswith('c'), qubits()   # the coin stays carried
+    assert qubits()[22] == qubits()[24] == '?', qubits()   # the Bell pair stays
     assert YELLOW in cell_pixels(0, 11), 'classic Karel is not yellow'
     screen.press('F5')
     expect(screen).to_have_attribute('data-mode', 'quantum')
@@ -157,7 +206,7 @@ with sync_playwright() as playwright:
     wait_stored('s.world.x === 3 && s.world.cells[5] === 3')
     screen.press('F5')
     expect(screen).to_have_attribute('data-mode', 'quantum')
-    assert qubits() == '0' * 24, qubits()
+    assert qubits() == '0' * 25, qubits()
     print('PASS pre-KVANT stored work restores; KVANT opens the default VLQ city')
 
     command('VLEVOVBOK')
@@ -166,23 +215,8 @@ with sync_playwright() as playwright:
     expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz')
     expect(screen).to_have_attribute('data-mode', 'quantum')
     assert stored('s.quantumPose.direction') == 2
-    assert qubits() == '0' * 24, qubits()
+    assert qubits() == '0' * 25, qubits()
     print('PASS reload while in KVANT returns to KVANT with the quantum pose')
-
-    def amplitudes():
-        return screen.get_attribute('data-amplitudes')
-
-    def wait_amplitudes(value):
-        page.wait_for_function("v => document.getElementById('screen').dataset.amplitudes === v", arg=value)
-
-    def wait_idle():
-        expect(page.locator('#command-input')).to_be_enabled()
-
-    def record_anims():
-        # Every coin animation name that appears on #screen[data-anim] from now on.
-        page.evaluate("""() => { window.__anims = [];
-          new MutationObserver(() => { const a = document.getElementById('screen').dataset.anim; if (a && window.__anims.at(-1) !== a) window.__anims.push(a); })
-            .observe(document.getElementById('screen'), { attributes: true, attributeFilter: ['data-anim'] }); }""")
 
     # The key classroom experiment on house 23 (D12): ROZTOC, ROZTOC; then OTOC, ROZTOC.
     command('KROK')
@@ -227,10 +261,14 @@ with sync_playwright() as playwright:
     click('edit')
     click('command-STARY')
     page.locator('#source-editor').fill('PRIKAZ STARY KROK KONEC\nPRIKAZ MRAK OPAKUJ 11 KRAT ROZTOC PROVAZ KROK KONEC KONEC\n'
-                                        'PRIKAZ BLIK OPAKUJ 200 KRAT OTOC KONEC KONEC\nPRIKAZ ZNAK KDYZ JE ZNACKA OTOC KONEC KONEC')
+                                        'PRIKAZ BLIK OPAKUJ 200 KRAT OTOC KONEC KONEC\nPRIKAZ ZNAK KDYZ JE ZNACKA OTOC KONEC KONEC\n'
+                                        # VLQ: house 1 (D1) and house 24 (F12) entangled through R, which ends at 0.
+                                        'PRIKAZ DALEKO OPAKUJ 11 KRAT KROK KONEC VLEVOVBOK KROK ROZTOC VLEVOVBOK VLEVOVBOK PROVAZ '
+                                        'KROK VLEVOVBOK VLEVOVBOK VLEVOVBOK OPAKUJ 11 KRAT KROK KONEC VLEVOVBOK PROVAZ '
+                                        'KROK VLEVOVBOK VLEVOVBOK PROVAZ KONEC')
     page.locator('#editor-form button[type=submit]').click()
     expect(page.locator('#editor-dialog')).not_to_be_visible()
-    wait_stored("s.commands.length === 4")
+    wait_stored("s.commands.length === 5")
     screen.press('F5')
     expect(screen).to_have_attribute('data-mode', 'quantum')
 
@@ -422,20 +460,54 @@ with sync_playwright() as playwright:
     assert info.value.suggested_filename == 'MESTO-KAREL.TXT', info.value.suggested_filename
     print('PASS a classic KAREL.MES becomes a quantum layout without qubits; ULOŽ still writes text')
 
-    # A marker Karel puts on the resonator survives a reload, but not in the architecture text.
+    # Two far houses of VLQ, D1 and F12, entangled through the bus R, which ends at 0.
     click('quantum-machine')
     dialog.locator('[data-arch="VLQ"]').click()
     screen.press('F5')
     expect(screen).to_have_attribute('data-mode', 'quantum')
-    command('POLOZ')
-    wait_stored('s.quantumCells && s.quantumCells[4 * 12 + 11] === 1')
-    assert stored("KarelQuantum.parseArchitecture(s.quantumCity).kinds[4 * 12 + 11]") == 'R'
+    click('turbo')
+    command('DALEKO')
+    expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz', timeout=10000)
+    wait_idle()
+    click('turbo')
+    groups = screen.get_attribute('data-groups').split(',')
+    assert len(groups) == 25 and groups[0] == groups[23] != '-1' and groups[24] == '-1', groups
+    assert qubits()[0] == qubits()[23] == '?' and qubits()[24] == '0', qubits()
+    page.screenshot(path=str(OUTPUT / 'web-kvant-far.png'), full_page=True)
+    print('PASS houses 1 and 24 of VLQ become one pair through R, and R ends at 0')
+
+    # A marker Karel puts on a gate-zone cell survives a reload, but not in the architecture text.
+    click('quantum-machine')
+    dialog.locator('[data-arch="DRAHA"]').click()
+    for name in ('VLEVOVBOK', 'VLEVOVBOK', 'VLEVOVBOK', 'KROK', 'POLOZ'):   # from D5 onto the gate zone E5
+        command(name)
+    wait_stored('s.quantumCells && s.quantumCells[4 * 12 + 4] === 1')
+    assert stored("KarelQuantum.parseArchitecture(s.quantumCity).kinds[4 * 12 + 4]") == 'Z'
     page.reload()
     expect(screen).to_have_attribute('data-mode', 'quantum')
     command('ZVEDNI')
     expect(page.locator('#accessible-status')).to_have_text('Zadej známý příkaz')
-    wait_stored('s.quantumCells[4 * 12 + 11] === 0')
-    print('PASS runtime markers on resonator cells are kept across a reload')
+    wait_stored('s.quantumCells[4 * 12 + 4] === 0')
+    print('PASS runtime markers on gate-zone cells are kept across a reload')
+
+    # Yesterday's stored VLQ (coins carried over the avenue) loads as today's VLQ; a stored
+    # marker on the avenue is dropped, as ZNACKA there now measures R.
+    old_vlq = ('NAZEV: VLQ\nPOPIS: Kvantový počítač VLQ v Ostravě: 24 qubitů kolem jednoho rezonátoru.\n'
+               'SPOJENI: REZONATOR\nPRESOUVANI: JEDEN\nKAREL: E12 SEVER\nMAPA:\n' + '. . . Q R Q . . . .\n' * 12)
+    page.evaluate("""text => { const s = JSON.parse(localStorage.getItem('karel97.web.v1'));
+      s.quantumCity = text; s.quantumCells = Array(120).fill(0); s.quantumCells[4 * 12 + 5] = 2;
+      delete s.quantumPose; s.lastMode = 'work'; localStorage.setItem('karel97.web.v1', JSON.stringify(s)); }""", old_vlq)
+    page.reload()
+    expect(screen).to_have_attribute('data-mode', 'work')
+    screen.press('F5')
+    expect(screen).to_have_attribute('data-mode', 'quantum')
+    assert qubits() == '0' * 25, qubits()
+    command('VLEVOVBOK')
+    command('KROK')
+    command('ZVEDNI')   # house 23, D12
+    expect(page.locator('#accessible-status')).to_have_text('V tomto městě se qubity nepřesouvají.')
+    wait_stored('s.quantumCity === KarelArchitectures.VLQ && s.quantumCells[4 * 12 + 5] === 0')
+    print("PASS yesterday's stored VLQ loads as the resonator VLQ, without markers on the avenue")
 
     # Saving a dictionary with quantum commands: a note, the whole dictionary as text, or a KAR without them.
     screen.press('F3')
@@ -551,24 +623,32 @@ with sync_playwright() as playwright:
     screen.press('F1')
     expect(screen).to_have_attribute('data-mode', 'help')
     expect(screen).to_have_attribute('data-help', 'Karel je v rezimu Kvant:')
+
+    def help_text():
+        # The text of the shown help page, found by its title.
+        return page.evaluate("""() => Object.values(KarelLocales).flatMap(locale => locale.help)
+          .find(([title]) => title === document.getElementById('screen').dataset.help)[1]""")
+
+    assert 'Rezonator R' in help_text() and 'nosi' not in help_text(), help_text()
     page.screenshot(path=str(OUTPUT / 'web-kvant-help.png'), full_page=True)
     set_language('en')
     expect(screen).to_have_attribute('data-help', 'Karel is in Quantum mode:')
+    assert 'Resonator R' in help_text() and 'carr' not in help_text(), help_text()
     page.screenshot(path=str(OUTPUT / 'web-kvant-help-en.png'), full_page=True)
     set_language('cz')
     screen.press('F2')
     screen.press('F1')
     expect(screen).to_have_attribute('data-help', 'Karel je v rezimu Prace:')
-    print('PASS F1 from KVANT opens the KVANT help page in Czech and English')
+    print('PASS F1 from KVANT opens the KVANT help page, with the resonator R, in Czech and English')
 
     # Fresh work with a dictionary whose names share a prefix with the quantum words.
     status = page.locator('#accessible-status')
     dialog = page.locator('#architecture-dialog')
     page.evaluate("""() => localStorage.setItem('karel97.web.v1', JSON.stringify({ version: 1, world: KarelCore.createWorld(),
       commands: KarelCore.parseSource(['ROH', 'QUADRAT', 'OTEVRI', 'ZMIZ', 'PROVOZ', 'KVETINA'].map(name => `PRIKAZ ${name} VLEVOVBOK KONEC`).join('\\n') + `
-        PRIKAZ PAR ZVEDNI VLEVOVBOK VLEVOVBOK VLEVOVBOK KROK POLOZ ROZTOC PROVAZ ZVEDNI VLEVOVBOK VLEVOVBOK KROK POLOZ VLEVOVBOK VLEVOVBOK VLEVOVBOK KONEC
-        PRIKAZ PARY VLEVOVBOK KROK VLEVOVBOK VLEVOVBOK VLEVOVBOK OPAKUJ 11 KRAT PAR KROK KONEC PAR VLEVOVBOK VLEVOVBOK VLEVOVBOK KROK KONEC
-        PRIKAZ MER VLEVOVBOK VLEVOVBOK KROK ZVEDNI VLEVOVBOK VLEVOVBOK KROK KROK KONEC
+        PRIKAZ PAR ROZTOC PROVAZ KROK PROVAZ VLEVOVBOK VLEVOVBOK KROK VLEVOVBOK VLEVOVBOK PROVAZ KONEC
+        PRIKAZ PARY VLEVOVBOK KROK VLEVOVBOK VLEVOVBOK OPAKUJ 11 KRAT PAR VLEVOVBOK KROK VLEVOVBOK VLEVOVBOK VLEVOVBOK KONEC PAR KROK KONEC
+        PRIKAZ NES VLEVOVBOK KROK ROZTOC VLEVOVBOK VLEVOVBOK VLEVOVBOK PROVAZ ZVEDNI KROK KONEC
         PRIKAZ PRESUN VLEVOVBOK KROK ZVEDNI KROK POLOZ KONEC`) }))""")
     page.reload()
     expect(status).to_have_text('Zadej známý příkaz')
@@ -584,7 +664,10 @@ with sync_playwright() as playwright:
     command('OT.')
     expect(status).to_have_text('Nejednoznačná zkratka.')   # OTOC or OTEVRI, as before
     command('OTO.')
-    expect(status).to_have_text('Tady není qubit.')   # OTOC ran: Karel starts on the avenue
+    wait_qubit(24, '1')   # OTOC ran on R: Karel starts on the avenue
+    expect(status).to_have_text('Zadej známý příkaz')
+    command('OTOC')
+    wait_qubit(24, '0')
     print('PASS classic PRÁCE runs R., Q., OT., ZM., PROV. and KV. as the pupil\'s commands; in KVANT OT. stays ambiguous')
 
     def save_editor():
@@ -619,14 +702,15 @@ with sync_playwright() as playwright:
     screen.press('z')
     expect(status).to_have_text('I cannot rebuild the resonator or the gate zone.')
     set_language('cz')
-    assert qubits() == '0' * 24, qubits()
+    assert qubits() == '0' * 25, qubits()
     wait_stored("s.quantumCity.startsWith('NAZEV: VLQ\\n')")
     assert stored("KarelQuantum.parseArchitecture(s.quantumCity).kinds[4 * 12 + 11]") == 'R'
     assert stored("KarelQuantum.parseArchitecture(s.quantumCity).cells[4 * 12 + 11]") == 0
     assert stored("KarelQuantum.linkList(KarelQuantum.parseArchitecture(s.quantumCity)).length") == 24
     print('PASS MĚSTO from KVANT refuses a wall, a house and markers on the resonator with a message; the avenue stays linked')
 
-    # Twelve Bell pairs on VLQ (house D_y with F_y, carried over the avenue): twelve groups, twelve rim colours.
+    # Twelve Bell pairs on VLQ, house D_y with F_y through R (D_y -> R, R -> F_y, D_y -> R again clears R):
+    # twelve groups, twelve rim colours.
     click('quantum-machine')
     dialog.locator('[data-arch="VLQ"]').click()
     expect(dialog).not_to_be_visible()
@@ -637,9 +721,9 @@ with sync_playwright() as playwright:
     expect(status).to_have_text('Zadej známý příkaz', timeout=20000)
     wait_idle()
     click('turbo')
-    assert qubits() == '?' * 24, qubits()
+    assert qubits() == '?' * 24 + '0', qubits()
     groups = screen.get_attribute('data-groups').split(',')
-    assert '-1' not in groups and len(set(groups)) == 12, groups
+    assert len(groups) == 25 and '-1' not in groups[:24] and len(set(groups[:24])) == 12 and groups[24] == '-1', groups
     shot = Image.open(io.BytesIO(page.locator('#canvas').screenshot())).convert('RGB')
     shot_scale = shot.size[0] / 640
 
@@ -653,24 +737,7 @@ with sync_playwright() as playwright:
     page.screenshot(path=str(OUTPUT / 'web-kvant-pairs.png'), full_page=True)
     print('PASS twelve Bell pairs on VLQ show twelve different rim colours, one per pair')
 
-    # ZMER on a coin whose partner Karel carries: the flash stays on the canvas; VLQ keeps all 24 links drawn.
-    command('MER')
-    wait_idle()
-    assert qubits() == '?' * 24 + 'c', qubits()
-    assert len(screen.get_attribute('data-links').split(',')) == 24
-    page.evaluate("""() => { window.__outside = []; const draw = CanvasRenderingContext2D.prototype.drawImage;
-      CanvasRenderingContext2D.prototype.drawImage = function (...args) {
-        const [x, y] = args.length >= 9 ? args.slice(5, 7) : args.slice(1, 3);
-        if (this.canvas.id === 'canvas' && (x < 0 || y < 0)) window.__outside.push([x, y]);
-        return draw.apply(this, args);
-      }; }""")
-    record_anims()
-    command('ZMER')
-    page.wait_for_function("() => window.__anims.includes('ZMER') && !document.getElementById('screen').dataset.anim")
-    wait_idle()
-    assert qubits()[0] == qubits()[1] != '?' and qubits().endswith('c'), qubits()
-    assert page.evaluate('window.__outside') == [], page.evaluate('window.__outside')
-    print('PASS ZMER flashes the measured group without drawing the carried coin off the canvas')
+    assert len(screen.get_attribute('data-links').split(',')) == 24   # VLQ keeps all 24 links drawn
 
     # IONTY links every two neighbouring cells: only links touching a lying coin are drawn, and they move with it.
     click('quantum-machine')
@@ -685,6 +752,29 @@ with sync_playwright() as playwright:
     assert len(links) == 59 and '4-5' not in links and '2-3' in links and '3-15' in links, links
     page.screenshot(path=str(OUTPUT / 'web-kvant-ions.png'), full_page=True)
     print('PASS IONTY draws only the links of cells holding a coin, and they follow a moved coin')
+
+    # A carried coin keeps its state and is flagged; ZMER on its partner flashes the group,
+    # without drawing the carried coin off the canvas.
+    click('quantum-machine')
+    dialog.locator('[data-arch="IONTY"]').click()
+    page.wait_for_function("() => document.getElementById('screen').dataset.qubits === '0'.repeat(20)")
+    command('NES')   # house 1 (A5) and house 2 (B5) a Bell pair; coin 1 carried onto B5
+    page.wait_for_function("(document.getElementById('screen').dataset.qubits || '').endsWith('c')")
+    wait_idle()
+    assert qubits() == '??' + '0' * 18 + 'c', qubits()
+    page.evaluate("""() => { window.__outside = []; const draw = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+        const [x, y] = args.length >= 9 ? args.slice(5, 7) : args.slice(1, 3);
+        if (this.canvas.id === 'canvas' && (x < 0 || y < 0)) window.__outside.push([x, y]);
+        return draw.apply(this, args);
+      }; }""")
+    record_anims()
+    command('ZMER')
+    page.wait_for_function("() => window.__anims.includes('ZMER') && !document.getElementById('screen').dataset.anim")
+    wait_idle()
+    assert qubits()[0] == qubits()[1] != '?' and qubits().endswith('c'), qubits()
+    assert page.evaluate('window.__outside') == [], page.evaluate('window.__outside')
+    print('PASS a carried coin keeps its state and is flagged; ZMER flashes its group without drawing it off the canvas')
 
     assert not errors, errors
     browser.close()
