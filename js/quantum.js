@@ -364,6 +364,8 @@
         const [fx, fy] = front(world), ahead = isWall(world, fx, fy) ? -1 : index(fx, fy), target = ahead < 0 ? -1 : qubitAt(world, ahead);
         if (target < 0) fail('Přede mnou není qubit.');
         if (!linked(world.arch, here, ahead)) fail('Tyto qubity nejsou propojeny.');
+        // Two cells of one resonator strip are the same qubit (reachable under VSUDE or SEZNAM).
+        if (target === qubit) fail('Přede mnou není jiný qubit.');
         applyCnot(world.state, qubit, target); return true;
       }
       case 'ZVEDNI':

@@ -94,6 +94,9 @@ test('VLQ: PROVAZ between a house and the avenue works both ways', () => {
   assert.deepEqual([Q.value(fromHouse, 22), Q.value(fromHouse, 24)], [1, 1]);
   const fromAvenue = run(city('VLQ'), 'PRIKAZ T OTOC VLEVOVBOK VLEVOVBOK VLEVOVBOK PROVAZ KONEC');
   assert.deepEqual([Q.value(fromAvenue, 24), Q.value(fromAvenue, 23)], [1, 1]);
+  // Two cells of one strip are one qubit, even where the link rule joins them.
+  const everywhere = Q.createCity(Q.parseArchitecture(A.VLQ.replace('SPOJENI: REZONATOR', 'SPOJENI: VSUDE')));
+  assert.throws(() => run(everywhere, 'PRIKAZ T PROVAZ KONEC'), { message: 'Přede mnou není jiný qubit.' });
 });
 test('VLQ: far houses D1 and F12 entangle through R, and R ends at 0', () => {
   const far = `PRIKAZ T OPAKUJ 11 KRAT KROK KONEC VLEVOVBOK KROK ROZTOC VLEVOVBOK VLEVOVBOK PROVAZ

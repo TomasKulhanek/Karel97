@@ -119,6 +119,7 @@
     /* KVANT: the quantum city's rules (js/quantum.js, js/core.js). */
     'Tady není qubit.': 'There is no qubit here.',
     'Přede mnou není qubit.': 'There is no qubit in front of me.',
+    'Přede mnou není jiný qubit.': 'There is no other qubit in front of me.',
     'Tyto qubity nejsou propojeny.': 'These qubits are not linked.',
     'Rezonátor je obsazen.': 'The resonator is occupied.',
     'Sem qubit položit nemohu.': 'I cannot put a qubit here.',
