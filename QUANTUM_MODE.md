@@ -146,7 +146,7 @@ A quantum city is built from an architecture: a description of where the qubits 
 | `VLQ` (default) | 24 | Resonator avenue with 12 houses on each side; one coin at a time may be out. | A star layout with a central resonator: VLQ in Ostrava |
 | `OPRAVA` | 25 | A 5 x 5 chessboard in which data qubits and helper qubits alternate, all neighbours linked. | One patch of an error-correcting code, the reason large grids are built; prepared for later lessons |
 | `CTVEREC` | 54 | A 6 x 9 block of qubits, all neighbours linked, no moving. | Square-lattice chips of this size, such as the 54-qubit Euro-Q-Exa in Munich |
-| `PLAST` | about 70 | A sparse grid in which each qubit has only two or three links. | Heavy-hexagon chips, which trade links for lower error |
+| `PLAST` | about 70 | A sparse grid in which most qubits have only two or three links; the row ends have one. | Heavy-hexagon chips, which trade links for lower error |
 | `MRIZKA` | 120 | Every cell holds a qubit, all neighbours linked, no moving. | The largest square-lattice chips. A full 10 x 12 grid has exactly 218 neighbour links, the same counts as a current 120-qubit processor with 218 couplers |
 | `IONTY` | 20 | Two rows of ten qubits in one trap; any coin may be carried next to any other. | Trapped-ion machines, where every qubit can interact with every other, such as the 20-qubit PIAST-Q in Poznan |
 | `DRAHA` | 16 | Qubits parked along a closed track with one small gate zone; `PROVAZ` works only inside the zone, coins are carried there and back. | Trapped-ion machines that shuttle ions to dedicated gate zones |
