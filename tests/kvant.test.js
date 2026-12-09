@@ -72,25 +72,67 @@ test('KDYZ and DOKUD yields name the condition they tested', () => {
   assert.deepEqual(steps.filter(step => step.type === 'control' && step.name !== 'T').map(step => [step.name, step.condition]),
     [['KDYZ', 'ZNACKA'], ['DOKUD', 'QUBIT']]);
 });
-test('VLQ: carrying keeps the state and far houses entangle through the avenue', () => {
-  const keep = run(city('VLQ'), 'PRIKAZ T VLEVOVBOK KROK ROZTOC ZVEDNI VLEVOVBOK VLEVOVBOK KROK POLOZ ROZTOC KONEC');
-  assert.equal(Q.value(keep, 22), 0);
-  const far = `PRIKAZ T OPAKUJ 11 KRAT KROK KONEC VLEVOVBOK KROK ZVEDNI VLEVOVBOK VLEVOVBOK KROK VLEVOVBOK VLEVOVBOK VLEVOVBOK
-    OPAKUJ 11 KRAT KROK KONEC POLOZ ROZTOC VLEVOVBOK PROVAZ ZVEDNI VLEVOVBOK OPAKUJ 11 KRAT KROK KONEC VLEVOVBOK KROK POLOZ KONEC`;
+const JEDEN = A.LABORATOR.replace('PRESOUVANI: NE', 'PRESOUVANI: JEDEN');
+const jeden = () => Q.createCity(Q.parseArchitecture(JEDEN));
+test('VLQ: the avenue is one resonator qubit R after the 24 houses', () => {
+  const world = city('VLQ');
+  assert.equal(world.arch.moving, 'NE');
+  assert.equal(world.arch.resonators.length, 1); assert.equal(world.arch.resonators[0].length, 12);
+  assert.equal(Q.qubitCount(world.arch), 25); assert.equal(world.state.n, 25);
+  assert.equal(Q.qubitAt(world, C.index(4, 0)), 24); assert.equal(Q.qubitAt(world, C.index(4, 11)), 24);
+  assert.equal(Q.qubitAt(world, C.index(3, 11)), 22); assert.equal(Q.qubitAt(world, C.index(0, 0)), -1);
+  assert.equal(Q.qubitLabel(world.arch, 24), 'R'); assert.equal(Q.qubitLabel(world.arch, 0), '1');
+  assert.equal(C.condition(world, 'QUBIT'), true);
+});
+test('VLQ: commands on the avenue act on R', () => {
+  assert.equal(Q.value(run(city('VLQ'), 'PRIKAZ T OTOC ZMER KONEC'), 24), 1);
+  let ones = 0; for (let n = 0; n < 400; n++) ones += Q.value(run(city('VLQ'), 'PRIKAZ T ROZTOC ZMER KONEC'), 24);
+  assert.ok(ones > 140 && ones < 260, ones);
+});
+test('VLQ: PROVAZ between a house and the avenue works both ways', () => {
+  const fromHouse = run(city('VLQ'), 'PRIKAZ T VLEVOVBOK KROK OTOC VLEVOVBOK VLEVOVBOK PROVAZ KONEC');
+  assert.deepEqual([Q.value(fromHouse, 22), Q.value(fromHouse, 24)], [1, 1]);
+  const fromAvenue = run(city('VLQ'), 'PRIKAZ T OTOC VLEVOVBOK VLEVOVBOK VLEVOVBOK PROVAZ KONEC');
+  assert.deepEqual([Q.value(fromAvenue, 24), Q.value(fromAvenue, 23)], [1, 1]);
+});
+test('VLQ: far houses D1 and F12 entangle through R, and R ends at 0', () => {
+  const far = `PRIKAZ T OPAKUJ 11 KRAT KROK KONEC VLEVOVBOK KROK ROZTOC VLEVOVBOK VLEVOVBOK PROVAZ
+    KROK VLEVOVBOK VLEVOVBOK VLEVOVBOK OPAKUJ 11 KRAT KROK KONEC VLEVOVBOK PROVAZ
+    KROK VLEVOVBOK VLEVOVBOK PROVAZ KONEC`;
+  const seen = new Set();
   for (let n = 0; n < 50; n++) {
     const world = run(city('VLQ'), far);
-    assert.equal(world.coins[0], world.arch.homes[0]);
-    const a = Q.measure(world.state, 0, Math.random).value; assert.equal(Q.measure(world.state, 23, Math.random).value, a);
+    assert.equal(Q.value(world, 24), 0);
+    const a = Q.measure(world.state, 0, Math.random).value;
+    assert.equal(Q.measure(world.state, 23, Math.random).value, a); seen.add(a);
   }
+  assert.deepEqual([...seen].sort(), [0, 1]);
+});
+test('a coin cannot be put down on a resonator; two strips are R1 and R2', () => {
+  const free = Q.createCity(Q.parseArchitecture(A.VLQ.replace('PRESOUVANI: NE', 'PRESOUVANI: VOLNE')));
+  assert.throws(() => run(free, 'PRIKAZ T VLEVOVBOK KROK ZVEDNI VLEVOVBOK VLEVOVBOK KROK POLOZ KONEC'), { message: 'Sem qubit položit nemohu.' });
+  const lines = A.VLQ.split('\n'), row6 = lines.indexOf('MAPA:') + 6;
+  const split = Q.parseArchitecture(lines.map((line, i) => (i === row6 ? '. . . Q # Q . . . .' : line)).join('\n'));
+  assert.equal(split.resonators.length, 2); assert.equal(Q.qubitCount(split), 26);
+  assert.deepEqual([Q.qubitLabel(split, 24), Q.qubitLabel(split, 25)], ['R1', 'R2']);
+});
+test('carrying in a one-coin-out city', () => {
+  assert.equal(Q.value(run(jeden(), 'PRIKAZ T ROZTOC ZVEDNI VLEVOVBOK KROK POLOZ ROZTOC KONEC'), 0), 0);
+  const cases = [
+    ['ZVEDNI KROK POLOZ', 'Sem qubit položit nemohu.'],
+    ['ZVEDNI KROK ZVEDNI', 'Už nesu qubit.'],
+    ['ZVEDNI VLEVOVBOK KROK POLOZ VLEVOVBOK VLEVOVBOK KROK VLEVOVBOK KROK ZVEDNI', 'Rezonátor je obsazen.'],
+  ];
+  for (const [body, message] of cases) assert.throws(() => run(jeden(), `PRIKAZ T ${body} KONEC`), { message });
 });
 test('every error stops the run with its message', () => {
   const cases = [
     ['LABORATOR', 'VLEVOVBOK KROK OTOC', 'Tady není qubit.'],
     ['LABORATOR', 'VLEVOVBOK PROVAZ', 'Přede mnou není qubit.'],
     ['VLQ', 'VLEVOVBOK KROK VLEVOVBOK VLEVOVBOK VLEVOVBOK PROVAZ', 'Tyto qubity nejsou propojeny.'],
-    ['VLQ', 'VLEVOVBOK KROK ZVEDNI VLEVOVBOK VLEVOVBOK VLEVOVBOK KROK POLOZ', 'Sem qubit položit nemohu.'],
-    ['VLQ', 'VLEVOVBOK KROK ZVEDNI VLEVOVBOK VLEVOVBOK VLEVOVBOK KROK ZVEDNI', 'Už nesu qubit.'],
-    ['VLQ', 'VLEVOVBOK KROK ZVEDNI VLEVOVBOK VLEVOVBOK KROK POLOZ KROK ZVEDNI', 'Rezonátor je obsazen.'],
+    ['VLQ', 'VLEVOVBOK KROK ZVEDNI', 'V tomto městě se qubity nepřesouvají.'],
+    ['VLQ', 'ZVEDNI', 'V tomto městě se qubity nepřesouvají.'],
+    ['VLQ', 'POLOZ', 'Na qubit značku položit nemohu.'],
     ['LABORATOR', 'ZVEDNI', 'V tomto městě se qubity nepřesouvají.'],
     ['LABORATOR', 'POLOZ', 'Na qubit značku položit nemohu.'],
   ];
@@ -100,11 +142,11 @@ test('every error stops the run with its message', () => {
   assert.equal(JSON.stringify(classic), before);
 });
 test('ZVEDNI while carrying refuses on every cell and leaves markers alone', () => {
-  const carry = 'PRIKAZ T VLEVOVBOK KROK ZVEDNI KROK ZVEDNI KONEC';
-  assert.throws(() => run(city('VLQ'), carry), { message: 'Už nesu qubit.' });
-  const world = city('VLQ'); world.cells[C.index(2, 11)] = 1;
+  const carry = 'PRIKAZ T ZVEDNI VLEVOVBOK KROK ZVEDNI KONEC';
+  assert.throws(() => run(jeden(), carry), { message: 'Už nesu qubit.' });
+  const world = jeden(); world.cells[C.index(3, 4)] = 1;
   assert.throws(() => run(world, carry), { message: 'Už nesu qubit.' });
-  assert.equal(world.cells[C.index(2, 11)], 1); assert.equal(world.carried, 22);
+  assert.equal(world.cells[C.index(3, 4)], 1); assert.equal(world.carried, 0);
 });
 test('RADA moves a value along the line with taught swaps', () => {
   const world = run(city('RADA'), LIB + 'PRIKAZ T OTOC SWAP KROK SWAP KONEC');

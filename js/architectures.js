@@ -41,9 +41,9 @@ MAPA:
 . . . . Q . . . . .
 `;
   const VLQ = `NAZEV: VLQ
-POPIS: Kvantový počítač VLQ v Ostravě: 24 qubitů kolem jednoho rezonátoru.
+POPIS: Kvantový počítač VLQ v Ostravě: 24 qubitů kolem jednoho rezonátoru. Třída uprostřed je rezonátor, jeden společný qubit R, přes který lze provázat libovolné dva domy; zjednodušuje skutečný stroj tím, že rezonátor je obyčejný qubit a stavy qubitů se do něj nepřesouvají.
 SPOJENI: REZONATOR
-PRESOUVANI: JEDEN
+PRESOUVANI: NE
 KAREL: E12 SEVER
 MAPA:
 . . . Q R Q . . . .

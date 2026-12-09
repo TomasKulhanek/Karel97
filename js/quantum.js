@@ -196,7 +196,7 @@
     const { normalize } = core();
     const lines = String(text).split('\n').map(line => line.replace(/\r/g, '').trim());
     const arch = { name: '', description: '', links: '', moving: '', cells: Array(WIDTH * HEIGHT).fill(0), kinds: Array(WIDTH * HEIGHT).fill('.'),
-      homes: [], pairs: [], start: null };
+      homes: [], resonators: [], pairs: [], start: null };
     const seen = new Set(), pairLines = [];
     let karel = null, rows = 0, mapLine = 0;
     for (let i = 0; i < lines.length; i++) {
@@ -248,8 +248,38 @@
     if (arch.cells[karel.at] === WALL) fail(`Řádek ${karel.no}: Karel nemůže stát ve zdi.`);
     arch.start = { x: Math.floor(karel.at / HEIGHT), y: karel.at % HEIGHT, direction: karel.direction };
     for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) if ('QP'.includes(arch.kinds[idx(x, y)])) arch.homes.push(idx(x, y));
-    if (arch.homes.length > MAX_QUBITS) fail(`Mapa má víc než ${MAX_QUBITS} qubitů.`);
+    arch.resonators = resonatorStrips(arch.kinds);
+    if (qubitCount(arch) > MAX_QUBITS) fail(`Mapa má víc než ${MAX_QUBITS} qubitů.`);
     return arch;
+  }
+  /* Each orthogonally connected group of R cells is one resonator qubit. Strips come in
+     reading order of their first cell (row by row from the north, west to east), and the
+     cells of a strip in reading order too. */
+  function resonatorStrips(kinds) {
+    const strips = [], taken = new Set(), order = (a, b) => (a % HEIGHT) - (b % HEIGHT) || a - b;
+    for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) {
+      const first = idx(x, y);
+      if (kinds[first] !== 'R' || taken.has(first)) continue;
+      const strip = [first], open = [first];
+      taken.add(first);
+      while (open.length) {
+        const c = open.pop(), cx = Math.floor(c / HEIGHT), cy = c % HEIGHT;
+        for (const [nx, ny] of [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]]) {
+          const n = idx(nx, ny);
+          if (nx < 0 || nx >= WIDTH || ny < 0 || ny >= HEIGHT || kinds[n] !== 'R' || taken.has(n)) continue;
+          taken.add(n); strip.push(n); open.push(n);
+        }
+      }
+      strips.push(strip.sort(order));
+    }
+    return strips;
+  }
+  // Houses first (house number = index + 1), then one qubit per resonator strip.
+  const qubitCount = arch => arch.homes.length + arch.resonators.length;
+  function qubitLabel(arch, q) {
+    const r = q - arch.homes.length;
+    if (r < 0) return String(q + 1);
+    return arch.resonators.length === 1 ? 'R' : `R${r + 1}`;
   }
 
   function formatArchitecture(arch) {
@@ -292,7 +322,7 @@
   }
 
   function resetCity(world) {
-    world.coins = world.arch.homes.slice(); world.carried = -1; world.state = createTableau(world.arch.homes.length);
+    world.coins = world.arch.homes.slice(); world.carried = -1; world.state = createTableau(qubitCount(world.arch));
   }
   function createCity(arch) {
     const { x, y, direction } = arch.start;
@@ -308,55 +338,63 @@
 
   /* Commands and conditions in a quantum city, called by core's primitive and condition.
      Every rule a pupil can break is checked here with a Czech message, so the tableau's
-     own guards stay unreachable. A carried coin is at cell -1 and never under Karel. */
+     own guards stay unreachable. A carried coin is at cell -1 and never under Karel.
+     Resonator qubits never move: they are on every cell of their strip and never away. */
   const coinAt = (world, cell) => world.coins.indexOf(cell);
+  // The house coin lying on the cell, else the resonator qubit whose strip holds it, else -1.
+  function qubitAt(world, cell) {
+    const coin = coinAt(world, cell);
+    if (coin >= 0) return coin;
+    const strip = world.arch.resonators.findIndex(cells => cells.includes(cell));
+    return strip < 0 ? -1 : world.arch.homes.length + strip;
+  }
   const away = (world, q) => world.coins[q] !== world.arch.homes[q];
   const randomOf = input => (input && input.random) || Math.random;
 
-  // true when handled; false leaves the classic marker behaviour (ZVEDNI / POLOZ off coins with nothing carried, KROK, VLEVOVBOK).
+  // true when handled; false leaves the classic marker behaviour (ZVEDNI / POLOZ off qubits with nothing carried, KROK, VLEVOVBOK).
   function primitive(world, name, input = {}) {
-    const { index, front, isWall } = core(), here = index(world.x, world.y), coin = coinAt(world, here);
-    const needCoin = () => { if (coin < 0) fail('Tady není qubit.'); };
+    const { index, front, isWall } = core(), here = index(world.x, world.y), qubit = qubitAt(world, here);
+    const needQubit = () => { if (qubit < 0) fail('Tady není qubit.'); };
     switch (name) {
-      case 'OTOC': needCoin(); applyX(world.state, coin); return true;
-      case 'ROZTOC': needCoin(); applyH(world.state, coin); return true;
-      case 'ZMER': needCoin(); measure(world.state, coin, randomOf(input)); return true;
+      case 'OTOC': needQubit(); applyX(world.state, qubit); return true;
+      case 'ROZTOC': needQubit(); applyH(world.state, qubit); return true;
+      case 'ZMER': needQubit(); measure(world.state, qubit, randomOf(input)); return true;
       case 'PROVAZ': {
-        needCoin();
-        const [fx, fy] = front(world), ahead = isWall(world, fx, fy) ? -1 : index(fx, fy), target = ahead < 0 ? -1 : coinAt(world, ahead);
+        needQubit();
+        const [fx, fy] = front(world), ahead = isWall(world, fx, fy) ? -1 : index(fx, fy), target = ahead < 0 ? -1 : qubitAt(world, ahead);
         if (target < 0) fail('Přede mnou není qubit.');
         if (!linked(world.arch, here, ahead)) fail('Tyto qubity nejsou propojeny.');
-        applyCnot(world.state, coin, target); return true;
+        applyCnot(world.state, qubit, target); return true;
       }
       case 'ZVEDNI':
         if (world.carried >= 0) fail('Už nesu qubit.');
-        if (coin < 0) return false;
-        if (world.arch.moving === 'NE') fail('V tomto městě se qubity nepřesouvají.');
-        if (world.arch.moving === 'JEDEN' && world.coins.some((_, q) => q !== coin && away(world, q))) fail('Rezonátor je obsazen.');
-        world.coins[coin] = -1; world.carried = coin; return true;
+        if (qubit < 0) return false;
+        if (world.arch.moving === 'NE' || qubit >= world.arch.homes.length) fail('V tomto městě se qubity nepřesouvají.');
+        if (world.arch.moving === 'JEDEN' && world.coins.some((_, q) => q !== qubit && away(world, q))) fail('Rezonátor je obsazen.');
+        world.coins[qubit] = -1; world.carried = qubit; return true;
       case 'POLOZ':
         if (world.carried < 0) {
-          if (coin >= 0) fail('Na qubit značku položit nemohu.');
+          if (qubit >= 0) fail('Na qubit značku položit nemohu.');
           return false;
         }
-        if (coin >= 0 || world.cells[here] !== 0) fail('Sem qubit položit nemohu.');
+        if (qubit >= 0 || world.cells[here] !== 0) fail('Sem qubit položit nemohu.');
         world.coins[world.carried] = here; world.carried = -1; return true;
       default: return false;
     }
   }
-  // QUBIT never measures; ZNACKA on a coin measures it (true for 1); PLNO is false on a coin.
+  // QUBIT never measures; ZNACKA on a qubit measures it (true for 1); PLNO is false on a qubit.
   // undefined means the classic rule applies.
   function condition(world, name, input = {}) {
-    const coin = coinAt(world, core().index(world.x, world.y));
-    if (name === 'QUBIT') return coin >= 0;
-    if (coin < 0) return undefined;
-    if (name === 'ZNACKA') return measure(world.state, coin, randomOf(input)).value === 1;
+    const qubit = qubitAt(world, core().index(world.x, world.y));
+    if (name === 'QUBIT') return qubit >= 0;
+    if (qubit < 0) return undefined;
+    if (name === 'ZNACKA') return measure(world.state, qubit, randomOf(input)).value === 1;
     if (name === 'PLNO') return false;
     return undefined;
   }
 
   const api = { MAX_QUBITS, createTableau, cloneTableau, applyX, applyH, applyCnot, measure, undecided, probability, groups, amplitudes,
-    parseArchitecture, formatArchitecture, linkList, linked, createCity, resetCity, value, primitive, condition };
+    parseArchitecture, formatArchitecture, linkList, linked, qubitCount, qubitAt, qubitLabel, createCity, resetCity, value, primitive, condition };
   if (node) module.exports = api;
   else root.KarelQuantum = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

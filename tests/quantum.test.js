@@ -55,11 +55,12 @@ test('VLQ has 24 houses in reading order, house-avenue links and starts at E12 f
   assert.equal(Q.linkList(arch).length, 24);
   assert.ok(Q.linked(arch, C.index(4, 5), C.index(3, 5)) && !Q.linked(arch, C.index(3, 5), C.index(3, 6)));
   assert.deepEqual(arch.start, { x: 4, y: 11, direction: 1 });
-  assert.equal(arch.links, 'REZONATOR'); assert.equal(arch.moving, 'JEDEN'); assert.equal(arch.kinds[C.index(4, 0)], 'R');
+  assert.equal(arch.links, 'REZONATOR'); assert.equal(arch.moving, 'NE'); assert.equal(arch.kinds[C.index(4, 0)], 'R');
+  assert.equal(arch.resonators.length, 1);
 });
 test('MRIZKA has 120 houses and 218 links; LABORATOR and RADA as specified', () => {
   const grid = Q.parseArchitecture(A.MRIZKA);
-  assert.equal(grid.homes.length, 120); assert.equal(Q.linkList(grid).length, 218);
+  assert.equal(grid.homes.length, 120); assert.equal(Q.linkList(grid).length, 218); assert.equal(grid.resonators.length, 0);
   const lab = Q.parseArchitecture(A.LABORATOR);
   assert.deepEqual(lab.homes, [C.index(3, 5), C.index(4, 5), C.index(5, 5)]); assert.deepEqual(lab.start, { x: 3, y: 5, direction: 0 });
   const row = Q.parseArchitecture(A.RADA);
